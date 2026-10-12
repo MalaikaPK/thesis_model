@@ -27,7 +27,10 @@ class Parameters:
     A: float
     B: float
     gamma: float
-    eta_D: float
+    eta_M_D: float
+    eta_P_D: float
+    eta_M_A: float
+    eta_P_A: float
     H: float
     L_D: float
     r_MC: float
@@ -40,7 +43,7 @@ class Parameters:
             raise ValueError('All parameters must be finite')
         if self.A <= 0 or self.B <= 0 or self.gamma <= 0:
             raise ValueError('A, B and gamma must be positive')
-        if not 0 < self.eta_D < 1:
+        if not 0 < self.eta_M_D < 1 or not 0 <= self.eta_P_D < 1 or self.eta_M_A != 0 or self.eta_P_A != 0:
             raise ValueError('Deferred eta must be strictly between zero and one')
         if min(self.H, self.L_D, self.r_MC, self.r_MS, self.r_PC, self.r_PS) < 0:
             raise ValueError('Availability and resource costs must be nonnegative')
@@ -49,24 +52,25 @@ class Parameters:
 def load_parameters(config):
     r = {k: cost_from_spec(v) for k, v in config['resources'].items()}
     d = config['demand']
-    eta = config['eta_D']
+    eta_M = config['eta_M_D']
+    eta_P = config['eta_P_D']
     if d['mode'] == 'reference':
         B = d['B']
         V = d['reference_volume']
         s = d['reference_full_spread_bps'] / 10000
-        if B <= 0 or V <= 0 or not 0 < eta < 1:
+        if B <= 0 or V <= 0 or not 0 < eta_M < 1 or not 0 <= eta_P < 1:
             raise ValueError('Invalid reference targets')
-        cm = (1-eta)*(r['r_MC']+r['r_MS'])/2
-        cp = (1-eta)*(r['r_PC']+r['r_PS'])/2
+        cm = (1-eta_M)*(r['r_MC']+r['r_MS'])/2
+        cp = (1-eta_P)*(r['r_PC']+r['r_PS'])/2
         gamma = (s/2-cm)/V-1/B
         A = V+B*(s/2+cp)
-        if 2*(config['H']+config['L_D'])/(1-eta) < V:
+        if 2*(config['H']+config['L_D'])/(1-eta_M) < V:
             raise ValueError('Reference volume exceeds deferred capacity')
     elif d['mode'] == 'direct':
         A, B, gamma = d['A'], d['B'], d['gamma']
     else:
         raise ValueError('Demand mode must be reference or direct')
-    p = Parameters(A, B, gamma, eta, config['H'], config['L_D'], **r)
+    p = Parameters(A, B, gamma, eta_M, eta_P, config.get('eta_M_A',0), config.get('eta_P_A',0), config['H'], config['L_D'], **r)
     p.validate()
     return p
 
@@ -77,16 +81,19 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
         raise ValueError('Unknown regime')
     if min(risk_M_bps, risk_P_bps) < 0 or not all(isfinite(x) for x in (risk_M_bps,risk_P_bps)):
         raise ValueError('Invalid risk cost')
-    eta = p.eta_D if regime == 'deferred' else 0
+    eta_M = p.eta_M_D if regime == 'deferred' else p.eta_M_A
+    eta_P = p.eta_P_D if regime == 'deferred' else p.eta_P_A
     K = p.H+p.L_D if regime == 'deferred' else p.H
-    cm_resource = (1-eta)*(p.r_MC+p.r_MS)/2
-    cp_resource = (1-eta)*(p.r_PC+p.r_PS)/2
+    cm_resource = (1-eta_M)*(p.r_MC+p.r_MS)/2
+    cp_resource = (1-eta_P)*(p.r_PC+p.r_PS)/2
     cm = cm_resource+risk_M_bps/10000
     cp = cp_resource+risk_P_bps/10000
     vu = max(0., (p.A-p.B*(cm+cp))/(2+p.gamma*p.B))
-    cap_M = 2*K/(1-eta)
+    cap_M = 2*K/(1-eta_M)
     cap_P = float('inf')
     if participant is not None:
+        if eta_P != 0:
+            raise ValueError('Participant buffer extension requires zero participant netting')
         if any(not isfinite(x) or x < 0 for x in participant.values()):
             raise ValueError('Participant buffers must be finite and nonnegative')
         C, S = participant['cash'], participant['securities']
@@ -98,16 +105,18 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
     # Nonnegative spread; at zero volume report the demand choke quote.
     half = max(0.,(p.A-v)/p.B-cp)
     binding = v < vu-1e-9
-    fm = (1-eta)*v/2
-    return dict(regime=regime, eta=eta, volume_unconstrained=vu, volume=v,
+    fm = (1-eta_M)*v/2
+    fp = (1-eta_P)*v/2
+    return dict(regime=regime, eta_M=eta_M, eta_P=eta_P, volume_unconstrained=vu, volume=v,
         full_spread_bps=2*half*10000, half_spread_bps=half*10000,
         participant_effective_cost_bps=(half+cp)*10000,
         mm_capacity=cap_M, participant_capacity=cap_P if participant else '',
         mm_binds=binding and abs(v-cap_M)<1e-9,
         participant_binds=binding and abs(v-cap_P)<1e-9,
         mm_cash_requirement=fm, mm_securities_requirement=fm,
-        participant_aggregate_cash_requirement=fm,
-        participant_aggregate_securities_requirement=fm,
+        participant_baseline_aggregate_cash_requirement=fp,
+        participant_baseline_aggregate_securities_requirement=fp,
+        participant_buffer_cash_need=v/2, participant_buffer_securities_need=v/2,
         mm_cost_per_trade_bps=cm*10000, participant_cost_per_trade_bps=cp*10000,
         spread_revenue=half*v, resource_cost_M=cm_resource*v,
         risk_cost_M=risk_M_bps/10000*v, position_cost=p.gamma*v*v/2,

@@ -20,27 +20,64 @@ def main():
     (out/'resolved_parameters.json').write_text(json.dumps(asdict(p),indent=2))
     (out/'input_config.json').write_text(json.dumps(config,indent=2))
     rows = []
-    def add(scenario,x,params,**kwargs):
+    def add(scenario,x,params,atomic_params=None,risks=None,**kwargs):
         for regime in ('deferred','atomic'):
             options = dict(kwargs)
             if scenario == 'risk':
                 options = dict(risk_M_bps=x/2,risk_P_bps=x/2) if regime == 'deferred' else {}
-            rows.append(dict(scenario=scenario,x=x,**solve(params,regime,**options)))
+            if risks is not None:
+                options.update(risks[regime])
+            used = atomic_params if regime == 'atomic' and atomic_params is not None else params
+            rows.append(dict(scenario=scenario,x=x,**solve(used,regime,**options)))
     add('baseline',0,p)
-    for x in config['sweeps']['eta_D']: add('netting',x,replace(p,eta_D=x))
+    for x in config['sweeps']['eta_M_D']: add('mm_netting',x,replace(p,eta_M_D=x))
+    for x in config['sweeps']['eta_P_D']: add('participant_netting',x,replace(p,eta_P_D=x))
     for x in config['sweeps']['H']: add('initial_securities',x,replace(p,H=x))
-    for x in config['sweeps']['L_D']: add('additional_access',x,replace(p,H=10,eta_D=.5,L_D=x))
+    for x in config['sweeps']['L_D']: add('additional_access',x,replace(p,H=10,eta_M_D=.5,L_D=x))
     for x in config['sweeps']['cost_multipliers']:
         add('resource_cost_scale',x,replace(p,**{k:getattr(p,k)*x for k in ('r_MC','r_MS','r_PC','r_PS')}))
     for x in config['sweeps']['demand_multipliers']:
         add('demand_sensitivity',x,replace(p,B=p.B*x))
         add('position_cost',x,replace(p,gamma=p.gamma*x))
+        candidate=json.loads(json.dumps(config))
+        candidate['demand']['B']=p.B*x
+        try:
+            recalibrated=load_parameters(candidate)
+        except ValueError as exc:
+            print(f'Skipped reference-preserving B multiplier {x}: {exc}')
+        else:
+            add('demand_recalibrated',x,recalibrated)
     total = p.r_MC+p.r_MS+p.r_PC+p.r_PS
     for x in [.25,.5,.75]:
         add('cost_incidence',x,replace(p,r_MC=0,r_MS=total*x,r_PC=total*(1-x),r_PS=0))
     for x in config['sweeps']['risk_benefit_bps']: add('risk',x,p)
     for profile in config['participant_profiles']:
-        add('participant_profile',profile['name'],p,participant={k:v for k,v in profile.items() if k!='name'})
+        add('participant_profile',profile['name'],replace(p,eta_P_D=0),participant={k:v for k,v in profile.items() if k!='name'})
+    # Additional coverage: pure cost cases and costless but scarce resources.
+    zero = dict(r_MC=0,r_MS=0,r_PC=0,r_PS=0)
+    add('cost_cases','Only market maker',replace(p,r_PC=0,r_PS=0))
+    add('cost_cases','Only participant',replace(p,r_MC=0,r_MS=0))
+    add('cost_cases','Cheap MM cash',p)
+    add('cost_cases','Positive MM cash',replace(p,r_MC=p.r_PC))
+    add('cost_cases','Zero costs, H=75',replace(p,H=75,**zero))
+    add('cost_cases','Zero costs, H=25',replace(p,H=25,**zero))
+    for H in [10,25,75]:
+        for eta in config['sweeps']['eta_M_D']:
+            add('netting_capacity',f'H={H}; eta={eta}',replace(p,H=H,eta_M_D=eta))
+    for H,residual in [(25,0),(75,0),(75,.5)]:
+        for benefit in config['sweeps']['risk_benefit_bps']:
+            risks={'deferred':dict(risk_M_bps=(residual+benefit)/2,risk_P_bps=(residual+benefit)/2),
+                   'atomic':dict(risk_M_bps=residual/2,risk_P_bps=residual/2)}
+            add('risk_capacity',f'H={H}, residual={residual} bp; benefit={benefit}',replace(p,H=H),risks=risks)
+    profiles=[('Cash binds',25,75,75),('More cash',40,75,75),('Securities bind',75,25,75),
+              ('More securities',75,40,75),('Both scarce',25,25,75),('More cash only',75,25,75),
+              ('MM binds',75,75,25),('Larger buffers, MM binds',100,100,25)]
+    for label,C,S,H in profiles:
+        add('participant_buffers',label,replace(p,H=H,eta_P_D=0),participant=dict(cash=C,securities=S,extra_cash_D=0,extra_securities_D=0))
+    for scale in config['sweeps']['cost_multipliers']:
+        atomic=replace(p,**{k:getattr(p,k)*scale for k in ('r_MC','r_MS','r_PC','r_PS')})
+        add('atomic_cost_scale',scale,p,atomic_params=atomic)
+    add('securities_low_cost',17,replace(p,r_MS=.0017/360,r_PS=.0017/360))
     with (out/'results.csv').open('w',newline='') as f:
         writer = csv.DictWriter(f,fieldnames=list(rows[0]))
         writer.writeheader();writer.writerows(rows)
@@ -51,20 +88,28 @@ def main():
         import matplotlib
         matplotlib.use('Agg')
         import matplotlib.pyplot as plt
-        for scenario in sorted({r['scenario'] for r in rows}-{'baseline','participant_profile'}):
+        for scenario in sorted({r['scenario'] for r in rows}-{'baseline','participant_profile','cost_cases','netting_capacity','risk_capacity','participant_buffers'}):
             fig, axes = plt.subplots(1,3,figsize=(12,3.5))
             for regime in ('deferred','atomic'):
                 group = sorted((r for r in rows if r['scenario']==scenario and r['regime']==regime),key=lambda r:r['x'])
                 for ax,key,label in zip(axes,['volume','full_spread_bps','participant_effective_cost_bps'],['Volume (normalised units)','Full spread (bp)','Effective participant cost (bp)']):
                     ax.plot([r['x'] for r in group],[r[key] for r in group],marker='o',label=regime.title())
                     ax.set_ylabel(label);ax.set_xlabel(scenario.replace('_',' '));ax.grid(alpha=.2)
+            if scenario == 'initial_securities':
+                atomic_u = solve(p,'atomic')['volume_unconstrained']
+                axes[0].axvline(atomic_u/2,color='gray',ls='--',label='Atomic binding threshold')
             axes[0].legend()
             fig.suptitle('Illustrative scenario: '+scenario.replace('_',' '))
             fig.tight_layout()
             fig.savefig(out/f'{scenario}.png',dpi=180)
             fig.savefig(out/f'{scenario}.pdf')
             plt.close(fig)
+    from reporting import report, extra_figures
+    if not args.no_plots:
+        extra_figures(rows,out)
+    report(rows,p,out,plots=not args.no_plots)
     print(f'Outputs: {out}')
+    print('Open results_overview.html for readable tables and figures.')
 
 if __name__ == '__main__':
     main()
