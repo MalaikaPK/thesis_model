@@ -1,116 +1,114 @@
-"""Numerical illustration of Chapter 5; all parameter values are illustrative."""
-from dataclasses import dataclass, replace
-import csv
-from pathlib import Path
+"""Chapter 5 static equilibrium. Prices/costs are fractions of p=1.
+Gross deliveries are not peak funding stocks. No dynamic resource reuse is modelled.
+"""
+from dataclasses import dataclass, asdict
+from math import isfinite
+
+
+def cost_from_spec(spec):
+    mode = spec.get('mode', 'direct_bps')
+    if mode == 'direct_bps':
+        r = spec['value_bps'] / 10000
+    elif mode == 'annual':
+        if spec['day_basis'] not in (360, 365):
+            raise ValueError('day_basis must be 360 or 365')
+        if spec['effective_days'] < 0:
+            raise ValueError('effective_days must be nonnegative')
+        r = spec['annual_percent'] / 100 * spec['effective_days'] / spec['day_basis']
+    else:
+        raise ValueError(f'Unknown cost mode: {mode}')
+    if not isfinite(r) or r < 0:
+        raise ValueError('Resource costs must be finite and nonnegative')
+    return r
 
 
 @dataclass(frozen=True)
 class Parameters:
-    A: float = 100.0
-    B: float = 10.0
-    gamma: float = 0.02
-    securities_stock: float = 25.0  # S_bar_M
-    r_m_cash: float = 0.4
-    r_m_securities: float = 0.6
-    r_p_cash: float = 0.6
-    r_p_securities: float = 0.4
-    m_m: float = 0.0
-    m_p: float = 0.0
-    eta_deferred: float = 0.5
-    tau_deferred: float = 1.0
-    tau_atomic: float = 0.0
+    A: float
+    B: float
+    gamma: float
+    eta_D: float
+    H: float
+    L_D: float
+    r_MC: float
+    r_MS: float
+    r_PC: float
+    r_PS: float
+
+    def validate(self):
+        if not all(isfinite(v) for v in asdict(self).values()):
+            raise ValueError('All parameters must be finite')
+        if self.A <= 0 or self.B <= 0 or self.gamma <= 0:
+            raise ValueError('A, B and gamma must be positive')
+        if not 0 < self.eta_D < 1:
+            raise ValueError('Deferred eta must be strictly between zero and one')
+        if min(self.H, self.L_D, self.r_MC, self.r_MS, self.r_PC, self.r_PS) < 0:
+            raise ValueError('Availability and resource costs must be nonnegative')
 
 
-def evaluate(p: Parameters, regime: str) -> dict:
-    if regime not in ("deferred", "atomic"):
-        raise ValueError("regime must be deferred or atomic")
-    if p.A <= 0 or p.B <= 0 or p.gamma < 0 or p.securities_stock < 0:
-        raise ValueError("A, B must be positive; gamma and stock nonnegative")
-    if not 0 < p.eta_deferred < 1 or p.tau_deferred < p.tau_atomic or p.tau_atomic < 0:
-        raise ValueError("Require 0 < eta_D < 1 and tau_D >= tau_A >= 0")
-    rates = (p.r_m_cash, p.r_m_securities, p.r_p_cash, p.r_p_securities, p.m_m, p.m_p)
-    if any(x < 0 for x in rates):
-        raise ValueError("Resource and risk cost coefficients must be nonnegative")
-    eta = p.eta_deferred if regime == "deferred" else 0.0
-    tau = p.tau_deferred if regime == "deferred" else p.tau_atomic
-    resource_m = (1 - eta) * (p.r_m_cash + p.r_m_securities) / 2
-    resource_p = (1 - eta) * (p.r_p_cash + p.r_p_securities) / 2
-    risk_m, risk_p = p.m_m * tau, p.m_p * tau
-    cost_m, cost_p = resource_m + risk_m, resource_p + risk_p
-    # Demand V(s) = max(0, A - B(s/2 + cost_p)).
-    v_unconstrained = max(0.0, (p.A - p.B * (cost_m + cost_p)) / (2 + p.gamma * p.B))
-    v_capacity = 2 * p.securities_stock / (1 - eta)
-    volume = min(v_unconstrained, v_capacity)
-    binding = v_unconstrained > v_capacity + 1e-10
-    if volume == 0:
-        # No positive trade; a unique quoted spread is not defined by the model.
-        spread = None
-        effective_cost = None
-        profit = 0.0
+def load_parameters(config):
+    r = {k: cost_from_spec(v) for k, v in config['resources'].items()}
+    d = config['demand']
+    eta = config['eta_D']
+    if d['mode'] == 'reference':
+        B = d['B']
+        V = d['reference_volume']
+        s = d['reference_full_spread_bps'] / 10000
+        if B <= 0 or V <= 0 or not 0 < eta < 1:
+            raise ValueError('Invalid reference targets')
+        cm = (1-eta)*(r['r_MC']+r['r_MS'])/2
+        cp = (1-eta)*(r['r_PC']+r['r_PS'])/2
+        gamma = (s/2-cm)/V-1/B
+        A = V+B*(s/2+cp)
+        if 2*(config['H']+config['L_D'])/(1-eta) < V:
+            raise ValueError('Reference volume exceeds deferred capacity')
+    elif d['mode'] == 'direct':
+        A, B, gamma = d['A'], d['B'], d['gamma']
     else:
-        spread = (2 * ((p.A - volume) / p.B - cost_p) if binding
-                  else 2 * (cost_m + (p.gamma + 1 / p.B) * volume))
-        effective_cost = spread / 2 + cost_p
-        profit = (spread / 2 - cost_m) * volume - p.gamma * volume**2 / 2
-        if spread < -1e-9:
-            raise ValueError("Negative spread: parameterisation violates model assumptions")
-    return dict(regime=regime, eta=eta, tau=tau,
-                resource_cost_m=resource_m, resource_cost_p=resource_p,
-                risk_cost_m=risk_m, risk_cost_p=risk_p,
-                total_cost_m=cost_m, total_cost_p=cost_p,
-                v_unconstrained=v_unconstrained, v_capacity=v_capacity,
-                securities_required=(1 - eta) * volume / 2,
-                volume=volume, capacity_binding=binding,
-                spread=spread, effective_participant_cost=effective_cost,
-                market_maker_profit=profit)
+        raise ValueError('Demand mode must be reference or direct')
+    p = Parameters(A, B, gamma, eta, config['H'], config['L_D'], **r)
+    p.validate()
+    return p
 
 
-def threshold(p: Parameters) -> dict:
-    risk_benefit = (p.m_m + p.m_p) * (p.tau_deferred - p.tau_atomic)
-    netting_benefit = p.eta_deferred * (
-        p.r_m_cash + p.r_m_securities + p.r_p_cash + p.r_p_securities) / 2
-    return dict(risk_benefit=risk_benefit, netting_benefit=netting_benefit,
-                atomic_higher_unconstrained_volume=risk_benefit > netting_benefit)
-
-
-def scenarios():
-    base = Parameters()
-    return {
-        "baseline": base,
-        "market_maker_cost": replace(base, r_m_cash=0.8, r_m_securities=0.8,
-                                      r_p_cash=0.2, r_p_securities=0.2),
-        "participant_cost": replace(base, r_m_cash=0.2, r_m_securities=0.2,
-                                     r_p_cash=0.8, r_p_securities=0.8),
-        "cheap_mm_cash": replace(base, r_m_cash=0.0),
-        "binding_capacity": replace(base, securities_stock=18.0),
-        "risk_benefit": replace(base, m_m=0.8, m_p=0.8),
-        "risk_benefit_capacity": replace(base, m_m=0.8, m_p=0.8,
-                                         securities_stock=18.0),
-        "zero_cost_capacity": replace(base, r_m_cash=0.0, r_m_securities=0.0,
-                                      r_p_cash=0.0, r_p_securities=0.0,
-                                      securities_stock=18.0),
-    }
-
-
-def main():
-    rows = []
-    for name, p in scenarios().items():
-        t = threshold(p)
-        for regime in ("deferred", "atomic"):
-            rows.append({"scenario": name, **evaluate(p, regime), **t})
-    output = Path(__file__).resolve().parent / "results.csv"
-    with output.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    print(f"Saved {output}")
-    print(f"{'scenario':25} {'regime':9} {'V*':>8} {'spread':>9} {'t_P':>9} {'binds':>6}")
-    for r in rows:
-        fmt = lambda x: f"{x:.3f}" if x is not None else "n/a"
-        print(f"{r['scenario']:25} {r['regime']:9} {r['volume']:8.3f} "
-              f"{fmt(r['spread']):>9} {fmt(r['effective_participant_cost']):>9} "
-              f"{str(r['capacity_binding']):>6}")
-
-
-if __name__ == "__main__":
-    main()
+def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
+    p.validate()
+    if regime not in ('deferred', 'atomic'):
+        raise ValueError('Unknown regime')
+    if min(risk_M_bps, risk_P_bps) < 0 or not all(isfinite(x) for x in (risk_M_bps,risk_P_bps)):
+        raise ValueError('Invalid risk cost')
+    eta = p.eta_D if regime == 'deferred' else 0
+    K = p.H+p.L_D if regime == 'deferred' else p.H
+    cm_resource = (1-eta)*(p.r_MC+p.r_MS)/2
+    cp_resource = (1-eta)*(p.r_PC+p.r_PS)/2
+    cm = cm_resource+risk_M_bps/10000
+    cp = cp_resource+risk_P_bps/10000
+    vu = max(0., (p.A-p.B*(cm+cp))/(2+p.gamma*p.B))
+    cap_M = 2*K/(1-eta)
+    cap_P = float('inf')
+    if participant is not None:
+        if any(not isfinite(x) or x < 0 for x in participant.values()):
+            raise ValueError('Participant buffers must be finite and nonnegative')
+        C, S = participant['cash'], participant['securities']
+        if regime == 'deferred':
+            C += participant['extra_cash_D']
+            S += participant['extra_securities_D']
+        cap_P = 2*min(C,S)  # p=1; no cross-investor netting factor
+    v = min(vu,cap_M,cap_P)
+    # Nonnegative spread; at zero volume report the demand choke quote.
+    half = max(0.,(p.A-v)/p.B-cp)
+    binding = v < vu-1e-9
+    fm = (1-eta)*v/2
+    return dict(regime=regime, eta=eta, volume_unconstrained=vu, volume=v,
+        full_spread_bps=2*half*10000, half_spread_bps=half*10000,
+        participant_effective_cost_bps=(half+cp)*10000,
+        mm_capacity=cap_M, participant_capacity=cap_P if participant else '',
+        mm_binds=binding and abs(v-cap_M)<1e-9,
+        participant_binds=binding and abs(v-cap_P)<1e-9,
+        mm_cash_requirement=fm, mm_securities_requirement=fm,
+        participant_aggregate_cash_requirement=fm,
+        participant_aggregate_securities_requirement=fm,
+        mm_cost_per_trade_bps=cm*10000, participant_cost_per_trade_bps=cp*10000,
+        spread_revenue=half*v, resource_cost_M=cm_resource*v,
+        risk_cost_M=risk_M_bps/10000*v, position_cost=p.gamma*v*v/2,
+        profit=half*v-cm*v-p.gamma*v*v/2)

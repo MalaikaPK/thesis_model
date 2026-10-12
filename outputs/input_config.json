@@ -1,0 +1,91 @@
+{
+  "description": "Illustrative US-inspired scenario, not empirical calibration. Annual conversions are optional resource-use proxies, not settlement times.",
+  "eta_D": 0.98,
+  "H": 75,
+  "L_D": 0,
+  "demand": {
+    "mode": "reference",
+    "B": 800000,
+    "reference_volume": 100,
+    "reference_full_spread_bps": 5
+  },
+  "resources": {
+    "r_MC": {
+      "mode": "direct_bps",
+      "value_bps": 0
+    },
+    "r_MS": {
+      "mode": "direct_bps",
+      "value_bps": 0.04722222222222222
+    },
+    "r_PC": {
+      "mode": "direct_bps",
+      "value_bps": 1.3611111111111112
+    },
+    "r_PS": {
+      "mode": "direct_bps",
+      "value_bps": 0.04722222222222222
+    }
+  },
+  "sweeps": {
+    "eta_D": [
+      0.5,
+      0.75,
+      0.9,
+      0.98
+    ],
+    "H": [
+      10,
+      25,
+      40,
+      50,
+      75
+    ],
+    "L_D": [
+      0,
+      10,
+      25
+    ],
+    "cost_multipliers": [
+      0,
+      0.25,
+      0.5,
+      1,
+      2
+    ],
+    "demand_multipliers": [
+      0.5,
+      1,
+      2
+    ],
+    "risk_benefit_bps": [
+      0,
+      0.5,
+      1,
+      2
+    ]
+  },
+  "participant_profiles": [
+    {
+      "name": "limited_no_access",
+      "cash": 25,
+      "securities": 25,
+      "extra_cash_D": 0,
+      "extra_securities_D": 0
+    },
+    {
+      "name": "limited_extra_access",
+      "cash": 25,
+      "securities": 25,
+      "extra_cash_D": 25,
+      "extra_securities_D": 25
+    },
+    {
+      "name": "ample",
+      "cash": 75,
+      "securities": 75,
+      "extra_cash_D": 0,
+      "extra_securities_D": 0
+    }
+  ]
+}

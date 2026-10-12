@@ -1,9 +1,75 @@
-# Chapter 5 numerical model
+# Atomic settlement model — Python 3.12 / macOS
 
-Illustrative implementation of the current Chapter 5. Uses only the Python standard library; no packages to install. Parameters are **not calibrated empirical estimates**. Edit `Parameters` and the named cases in `scenarios()` in `model.py`. Run `python model.py` (Windows: `py model.py`). The terminal prints the headline results and creates `results.csv` in this folder.
+Dette er et nyt selvstændigt projekt, ikke en ændring af din eksisterende model.py.
 
-Definitions: A and B determine demand V(s) = max{0, A − B(s/2 + c̃_P)}. gamma is the inventory cost coefficient. Each r is a marginal cost per unit of cash or securities mobilised, in units consistent with the spread. eta_D is deferred netting; atomic eta = 0. tau is settlement-risk exposure; m is marginal risk cost. S_bar_M is available market-maker securities. These inputs must use consistent units and a common settlement horizon.
+## Start i VS Code
+Åbn denne mappe. Kør i terminalen:
 
-For agent i, resource cost c_i = (1−eta)(r_i_cash+r_i_securities)/2; risk extension c̃_i = c_i + m_i*tau. Unconstrained V = max{0, [A−B(c̃_M+c̃_P)]/(2+gamma*B)}. Capacity = 2*S_bar_M/(1−eta); actual V is their minimum. If capacity binds, the spread is 2[(A−V)/B−c̃_P], otherwise it is 2[c̃_M+(gamma+1/B)V]. The participant pays t_P = spread/2+c̃_P. The market maker's profit uses the Chapter 5 objective. When trade is zero, the spread is undefined and recorded as blank.
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python run.py
 
-The `threshold` columns compare (m_M+m_P)(tau_D−tau_A) against eta_D*sum(r)/2. This threshold applies to **unconstrained** volume; use the actual volumes to assess the full equilibrium. The `zero_cost_capacity` case isolates the physical capacity channel. In `market_maker_cost` and `participant_cost`, sum(r) is held fixed. The script does not infer causal empirical magnitudes, dynamically choose securities stock, or model separate cash and securities netting parameters.
+Vælg derefter .venv som Python interpreter i VS Code.
+CSV og figurer (PNG/PDF) ligger i outputs. Uden matplotlib:
+
+    python run.py --no-plots
+
+## Ændr parametre
+Redigér parameters.json. resource mode direct_bps er effektiv omkostning pr.
+ressourceenhed i basispoint; det er IKKE en årlig rente.
+Alternativt kan fx r_PC erstattes med:
+
+    {"mode": "annual", "annual_percent": 4.9, "effective_days": 1, "day_basis": 360}
+
+Dette er en valgfri omkostningsproxy. effective_days måler antaget prissat
+ressourcebrug, ikke automatisk settlement delay. Modellen følger ikke genbrug
+eller peak funding. Direkte omkostninger kan også repræsentere gebyrer/services.
+
+Demand mode reference beregner A og gamma EN GANG før scenarierne fra B,
+reference_volume og reference_full_spread_bps. Ændrer du inputfilen og kører igen,
+rekalibreres referencebenchmark. For helt faste efterspørgselsparametre brug:
+
+    {"mode": "direct", "A": 301.12666666666667, "B": 800000,
+     "gamma": 0.000001249527777777778}
+
+Scenarier ændrer IKKE A og gamma automatisk. B- og gamma-sweeps er separate
+ændringer med øvrige parametre faste, ikke alternativer der alle matcher samme
+referencepunkt. p=1 er obligatorisk i denne version. Volumen/H/L er normaliserede
+enheder, ikke bp. Du må ikke ændre enheder for B uden at ændre alle øvrige priser.
+
+## Filer og output
+model.py: kostomregning, benchmark og ligevægt.
+run.py: scenarier, CSV og grafer.
+parameters.json: input, labels og participant-profiler.
+outputs/resolved_parameters.json: de faktisk anvendte A/B/gamma/r.
+outputs/input_config.json: kopi af input til reproduktion.
+outputs/results.csv: ønsket/faktisk volumen, spreads, costs, constraints og profit.
+
+additional_access-scenariet bruger eksplicit H=10 og eta_D=0.5, så L_D kan binde.
+risk-scenariet fordeler deferred risk cost ligeligt mellem M og P, atomic risk=0.
+participant-profiler bruger samme efterspørgsel. Individuelle buffers bruger ingen
+nettingfaktor; CSV's aggregate participant requirements er baseline-aggregater,
+ikke de individuelle køberes/sælgeres bufferkrav. Kapacitetsgrænserne gælder den
+specificerede delivery-pressure-sekvens, ikke vilkårlig daglig omsætning.
+
+Ved nul handel vises en choke quote; den er ikke en observeret transaktionspris.
+Ved participant-capacity vises spreadet der får ønsket volumen til at matche cap.
+Det er en market-clearing quote-konvention, ikke en model af pro-rata rationering.
+
+## Kilder og status
+Benchmark er illustrativt og blander historiske referencepunkter:
+DTCC (2022): nettingmotivation, ikke estimat af begge ressourcers single-security eta.
+Fed (2023): collateralised intraday overdraft fee, ikke gratis cash for alle dealers.
+Fed (18 Sep 2024): IORB 4.9%, ikke participants observerede lånerente.
+D'Avolio (2002): general collateral aktielånsfee 17 bp årligt, ikke obligationer.
+Spread 5 bp, B, H og L er scenarieantagelser. A/gamma er afledte.
+
+https://www.dtcc.com/dtcc-connection/articles/2022/june/07/clash-or-convergence-can-traditional-and-digital-assets-settlement-coexist
+https://www.federalreserve.gov/paymentsystems/files/psr_guide.pdf
+https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a1.htm
+https://doi.org/10.1016/S0304-405X(02)00206-4
+
+Python 3.12 understøttes; ingen platformsspecifik kode. Opret en ny mappe/repository
+i GitHub Desktop, eller tilføj filerne til dit eksisterende repo uden at overskrive
+anden kode. .gitignore udelader virtual environment og genererede outputs.
