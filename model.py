@@ -109,6 +109,10 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
     fp = (1-eta_P)*v/2
     return dict(regime=regime, eta_M=eta_M, eta_P=eta_P, volume_unconstrained=vu, volume=v,
         full_spread_bps=2*half*10000, half_spread_bps=half*10000,
+        mm_direct_resource_cost_bps=cm_resource*10000,
+        mm_marginal_position_cost_u_bps=p.gamma*vu*10000,
+        demand_markup_u_bps=(vu/p.B)*10000,
+        half_spread_decomposition_u_bps=(cm+p.gamma*vu+vu/p.B)*10000,
         participant_effective_cost_bps=(half+cp)*10000,
         mm_capacity=cap_M, participant_capacity=cap_P if participant else '',
         mm_binds=binding and abs(v-cap_M)<1e-9,
