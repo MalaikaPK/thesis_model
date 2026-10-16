@@ -50,6 +50,14 @@ def report(rows,p,out,plots=True):
 
 def extra_figures(rows,out):
     import matplotlib.pyplot as plt
+    plt.rcParams.update({
+        "font.size": 12,
+        "axes.labelsize": 13,
+        "xtick.labelsize": 11,
+        "ytick.labelsize": 11,
+        "legend.fontsize": 11,
+        "axes.titlesize": 13,
+    })
     for scenario in ['cost_cases','participant_profile','participant_buffers']:
         group=[r for r in rows if r['scenario']==scenario]
         labels=list(dict.fromkeys(r['x'] for r in group))
@@ -58,7 +66,7 @@ def extra_figures(rows,out):
             for i,regime in enumerate(['deferred','atomic']):
                 values=[next(r[key] for r in group if r['x']==x and r['regime']==regime) for x in labels]
                 ax.bar([j+(i-.5)*.36 for j in range(len(labels))],values,width=.36,label=regime.title())
-            ax.set_xticks(range(len(labels)),labels,rotation=40,ha='right',fontsize=8)
+                ax.set_xticks(range(len(labels)),labels,rotation=45,ha="right",fontsize=10,)
             ax.set_ylabel(label);ax.grid(axis='y',alpha=.2)
         axes[0].legend();fig.suptitle(LABELS[scenario]);fig.tight_layout()
         fig.savefig(out/f'{scenario}.png',dpi=180);fig.savefig(out/f'{scenario}.pdf');plt.close(fig)
@@ -74,5 +82,5 @@ def extra_figures(rows,out):
                 ax.plot(xs,[r['volume'] for r in subset],marker='o',label=regime.title())
                 if regime=='atomic':ax.plot(xs,[r['volume_unconstrained'] for r in subset],':',color='gray',label='Atomic unconstrained')
             ax.set_title(label,fontsize=9);ax.set_ylabel('Actual volume');ax.set_xlabel('Netting' if scenario=='netting_capacity' else 'Risk benefit (bp)');ax.grid(alpha=.2)
-        axes[0][0].legend(fontsize=8);fig.tight_layout()
+        axes[0][0].legend(fontsize=10);fig.tight_layout()
         fig.savefig(out/f'{scenario}.png',dpi=180);fig.savefig(out/f'{scenario}.pdf');plt.close(fig)

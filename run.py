@@ -88,8 +88,16 @@ def main():
         import matplotlib
         matplotlib.use('Agg')
         import matplotlib.pyplot as plt
+        plt.rcParams.update({
+            "font.size": 12,
+            "axes.labelsize": 13,
+            "xtick.labelsize": 11,
+            "ytick.labelsize": 11,
+            "legend.fontsize": 11,
+            "axes.titlesize": 13,
+        })
         for scenario in sorted({r['scenario'] for r in rows}-{'baseline','participant_profile','cost_cases','netting_capacity','risk_capacity','participant_buffers'}):
-            fig, axes = plt.subplots(1,3,figsize=(12,3.5))
+            fig, axes = plt.subplots(1,3,figsize=(10,3.6))
             for regime in ('deferred','atomic'):
                 group = sorted((r for r in rows if r['scenario']==scenario and r['regime']==regime),key=lambda r:r['x'])
                 for ax,key,label in zip(axes,['volume','full_spread_bps','participant_effective_cost_bps'],['Volume (normalised units)','Full spread (bp)','Effective participant cost (bp)']):
@@ -102,7 +110,7 @@ def main():
             fig.suptitle('Illustrative scenario: '+scenario.replace('_',' '))
             fig.tight_layout()
             fig.savefig(out/f'{scenario}.png',dpi=180)
-            fig.savefig(out/f'{scenario}.pdf')
+            fig.savefig(out/f'{scenario}.pdf', bbox_inches="tight")
             plt.close(fig)
     from reporting import report, extra_figures
     if not args.no_plots:
