@@ -1,12 +1,12 @@
 {
-  "description": "Danish/European illustrative reference, Section 6.1. Dated tariff/rate proxies; no empirical joint calibration.",
+  "description": "Chapter 4 illustrative reference: elasticity calibration and European netting motivation.",
   "H": 75,
   "L_D": 0,
   "demand": {
     "mode": "reference",
-    "B": 800000,
     "reference_volume": 100,
-    "reference_full_spread_bps": 5
+    "reference_full_spread_bps": 5,
+    "reference_elasticity": 1.5
   },
   "resources": {
     "r_MC": {
@@ -35,9 +35,10 @@
   "sweeps": {
     "H": [
       10,
+      12.5,
       25,
       40,
-      45.61904761904762,
+      44.277025158971526,
       50,
       75
     ],
@@ -63,7 +64,7 @@
       0,
       0.1,
       0.25,
-      0.3194444444444444,
+      0.47916666666666663,
       0.5,
       1
     ],
@@ -79,6 +80,11 @@
       0.5,
       0.75,
       0.97
+    ],
+    "reference_elasticities": [
+      1.25,
+      1.5,
+      2.0
     ]
   },
   "participant_profiles": [
@@ -104,14 +110,15 @@
       "extra_securities_D": 0
     }
   ],
-  "eta_M_D": 0.5,
-  "eta_P_D": 0.5,
+  "eta_M_D": 0.75,
+  "eta_P_D": 0.75,
   "eta_M_A": 0,
   "eta_P_A": 0,
   "sources": {
     "cash": "Nationalbank rate effective 2025-06-06, 1.60% annual opportunity-cost proxy",
     "securities": "Clearstream A26036 effective 2026-07-01, DKK 1.50% annual end-of-day borrowing tariff",
     "spread": "Nasdaq May 2026 Danske Bank RTWAS 4.8617056 bp; rounded reference 5 bp",
-    "netting": "0.5 is assumed; Nationalbank 97% system liquidity saving only motivates high-efficiency scenario"
+    "netting": "Common eta=0.75 is an assumed rounded scenario motivated by Cboe Clear Europe Annual Report 2025 pp.6,14; not an agent estimate. DN 97% is reserved-cash saving motivation only.",
+    "elasticity": "Reference magnitude 1.5 is a modelling choice motivated by historical European cost-volume evidence, not an estimated structural demand slope."
   }
 }

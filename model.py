@@ -1,4 +1,4 @@
-"""Chapter 5 static equilibrium. Prices/costs are fractions of p=1.
+"""Chapter 3 static equilibrium. Prices/costs are fractions of p=1.
 Gross deliveries are not peak funding stocks. No dynamic resource reuse is modelled.
 """
 from dataclasses import dataclass, asdict
@@ -55,9 +55,10 @@ def load_parameters(config):
     eta_M = config['eta_M_D']
     eta_P = config['eta_P_D']
     if d['mode'] == 'reference':
-        B = d['B']
         V = d['reference_volume']
         s = d['reference_full_spread_bps'] / 10000
+        cp_ref = (1-eta_P)*(r['r_PC']+r['r_PS'])/2
+        B = d['reference_elasticity']*V/(s/2+cp_ref) if 'reference_elasticity' in d else d['B']
         if B <= 0 or V <= 0 or not 0 < eta_M < 1 or not 0 <= eta_P < 1:
             raise ValueError('Invalid reference targets')
         cm = (1-eta_M)*(r['r_MC']+r['r_MS'])/2
@@ -105,9 +106,25 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
     # Nonnegative spread; at zero volume report the demand choke quote.
     half = max(0.,(p.A-v)/p.B-cp)
     binding = v < vu-1e-9
+    total_gap = vu-v
+    mm_gap = max(0.,vu-cap_M)
+    cap = min(cap_M,cap_P)
+    shadow = (2/p.B+p.gamma)*max(0.,vu-cap)*2/(1-eta_M) if cap_M < cap_P and cap_M < vu else 0.
+    # At tied caps, expanding MM access alone cannot increase volume: right derivative is zero.
+    vu_mc = max(0.,(p.A-p.B*(cm+cp))/(1+p.gamma*p.B))
     fm = (1-eta_M)*v/2
     fp = (1-eta_P)*v/2
     return dict(regime=regime, eta_M=eta_M, eta_P=eta_P, volume_unconstrained=vu, volume=v,
+        mm_coverage=cap_M/vu if vu>0 else '',
+        participant_coverage=cap_P/vu if participant is not None and vu>0 else '',
+        capacity_volume_shortfall=total_gap, mm_capacity_shortfall=mm_gap,
+        capacity_effective_cost_wedge_bps=total_gap/p.B*10000,
+        capacity_spread_wedge_bps=2*total_gap/p.B*10000,
+        critical_securities_access=(1-eta_M)*vu/2,
+        securities_shadow_value=shadow,
+        local_demand_elasticity=p.B*(half+cp)/v if v>0 else '',
+        mc_volume_unconstrained=vu_mc,
+        mc_full_spread_unconstrained_bps=2*(cm+p.gamma*vu_mc)*10000,
         full_spread_bps=2*half*10000, half_spread_bps=half*10000,
         mm_direct_resource_cost_bps=cm_resource*10000,
         mm_marginal_position_cost_u_bps=p.gamma*vu*10000,

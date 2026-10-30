@@ -1,11 +1,12 @@
-"""Readable report and focused Chapter 6 figures; no extra dependencies."""
+"""Readable report and focused Chapter 4 figures; no extra dependencies."""
 import csv
 import html
 from pathlib import Path
 
 LABELS = {
+ 'elasticity_calibration':'Reference-preserving elasticity calibrations', 'common_netting':'Common deferred netting', 'netting_profiles':'Different agent netting profiles',
  'baseline':'Baseline comparison', 'mm_netting':'Market-maker netting (participant netting fixed)', 'participant_netting':'Participant netting (market-maker netting fixed)', 'demand_recalibrated':'Alternative reference-preserving demand calibrations', 'securities_low_cost':'Historical low securities borrowing fee',
- 'initial_securities':'Initial securities H', 'additional_access':'Additional access L_D (H=10, eta_D=0.5)',
+ 'initial_securities':'Initial securities H', 'additional_access':'Additional access L_D (H=10, reference MM netting)',
  'resource_cost_scale':'Common resource-cost multiplier', 'demand_sensitivity':'Demand sensitivity B multiplier',
  'position_cost':'Position cost gamma multiplier', 'cost_incidence':'Market maker share of total resource costs',
  'risk':'Deferred risk cost; atomic risk cost zero', 'participant_profile':'Participant resource profiles',
@@ -13,6 +14,9 @@ LABELS = {
  'risk_capacity':'Risk benefit and atomic capacity', 'participant_buffers':'Separate cash and securities constraints',
  'atomic_cost_scale':'Atomic resource-cost multiplier (deferred unchanged)'}
 NOTES = {
+ 'elasticity_calibration':'Each reference elasticity recalibrates B, A and gamma to deferred V=100 and spread=5 bp. It is not a change in B alone.',
+ 'common_netting':'Both deferred netting parameters change; calibrated demand and resource costs remain fixed.',
+ 'netting_profiles':'Illustrative profiles, not estimated agent differences; calibrated demand parameters remain fixed.',
  'baseline':'Compare volume, full spread and total effective participant cost. Narrower spread need not mean cheaper trading.',
  'cost_cases':'The same A, B and gamma are retained. Only market maker / only participant cases remove costs; they do not hold total cost fixed. Zero costs are shown with ample and scarce securities.',
  'netting_capacity':'Same H in both regimes. Gross atomic capacity is 2H. Netting can affect both cost and delivery capacity.',
@@ -44,43 +48,182 @@ def report(rows,p,out,plots=True):
         sections.append(f'<section><h2>{LABELS[scenario]}</h2><p>{NOTES.get(scenario,"Parameters other than the indicated change remain fixed.")}</p>{image}<div class="scroll"><table><thead><tr><th>Configuration / varied value</th><th>Regime</th><th>Actual volume</th><th>Unconstrained volume</th><th>Full spread (bp)</th><th>Effective cost (bp)</th><th>Binding constraint</th></tr></thead><tbody>{"".join(lines)}</tbody></table></div></section>')
     params=''.join(f'<li>{k}: {v:.8g}</li>' for k,v in vars(p).items())
     threshold=(p.eta_M_D*(p.r_MC+p.r_MS)+p.eta_P_D*(p.r_PC+p.r_PS))/2*10000
-    doc=f'''<!doctype html><html lang="en"><meta charset="utf-8"><title>Chapter 6 results</title><style>body{{font:16px system-ui;max-width:1250px;margin:40px auto;padding:0 20px;color:#172e42;background:#f7f9fc}}section{{background:white;padding:22px;margin:24px 0;border-radius:10px}}table{{border-collapse:collapse;width:100%;font-size:14px}}td,th{{padding:10px;text-align:left;border-bottom:1px solid #dde4ed}}th{{background:#edf2f8}}img{{width:100%;height:auto}}.scroll{{overflow:auto}}details{{padding:15px;background:white}}@media print{{body{{background:white}}section{{break-inside:avoid}}}}</style><h1>Chapter 6 — numerical results</h1><p>Illustrative scenarios, not empirical estimates. Start with the baseline, then inspect cost and capacity mechanisms. All spreads and per-unit costs are relative to p=1; volume is in normalised security units.</p><p><b>How to read:</b> Actual volume is constrained by demand and available resources. Unconstrained volume excludes capacity limits. Effective participant cost includes half-spread and participant resource/risk costs. “None” means no capacity is strictly below preferred volume.</p><p>Benchmark risk-benefit threshold: <b>{threshold:.4f} bp per unit traded</b>. This threshold alone does not guarantee higher actual atomic volume.</p><details><summary>Resolved parameters</summary><ul>{params}</ul></details>{''.join(sections)}<p>summary.csv provides rounded-view columns for comparison; results.csv retains full precision and components. For thesis figures use the matching PDFs. Aggregate gross/effective deliveries are not peak funding stocks.</p></html>'''
+    doc=f'''<!doctype html><html lang="en"><meta charset="utf-8"><title>Chapter 4 results</title><style>body{{font:16px system-ui;max-width:1250px;margin:40px auto;padding:0 20px;color:#172e42;background:#f7f9fc}}section{{background:white;padding:22px;margin:24px 0;border-radius:10px}}table{{border-collapse:collapse;width:100%;font-size:14px}}td,th{{padding:10px;text-align:left;border-bottom:1px solid #dde4ed}}th{{background:#edf2f8}}img{{width:100%;height:auto}}.scroll{{overflow:auto}}details{{padding:15px;background:white}}@media print{{body{{background:white}}section{{break-inside:avoid}}}}</style><h1>Chapter 4 — numerical results</h1><p>Illustrative scenarios, not empirical estimates. Start with the baseline, then inspect cost and capacity mechanisms. All spreads and per-unit costs are relative to p=1; volume is in normalised security units.</p><p><b>How to read:</b> Actual volume is constrained by demand and available resources. Unconstrained volume excludes capacity limits. Effective participant cost includes half-spread and participant resource/risk costs. “None” means no capacity is strictly below preferred volume.</p><p>Benchmark risk-benefit threshold: <b>{threshold:.4f} bp per unit traded</b>. This threshold alone does not guarantee higher actual atomic volume.</p><details><summary>Resolved parameters</summary><ul>{params}</ul></details>{''.join(sections)}<p>summary.csv provides rounded-view columns for comparison; results.csv retains full precision and components. For thesis figures use the matching PDFs. Aggregate gross/effective deliveries are not peak funding stocks.</p></html>'''
     (out/'results_overview.html').write_text(doc)
 
 
-def extra_figures(rows,out):
+def extra_figures(rows, out):
     import matplotlib.pyplot as plt
+    import textwrap
+
     plt.rcParams.update({
-        "font.size": 12,
-        "axes.labelsize": 13,
-        "xtick.labelsize": 11,
-        "ytick.labelsize": 11,
-        "legend.fontsize": 11,
-        "axes.titlesize": 13,
+        "font.size": 11,
+        "axes.labelsize": 11,
+        "xtick.labelsize": 10,
+        "ytick.labelsize": 10,
+        "legend.fontsize": 10,
+        "axes.titlesize": 11,
     })
-    for scenario in ['cost_cases','participant_profile','participant_buffers']:
-        group=[r for r in rows if r['scenario']==scenario]
-        labels=list(dict.fromkeys(r['x'] for r in group))
-        fig,axes=plt.subplots(1,3,figsize=(15,5.5))
-        for ax,key,label in zip(axes,['volume','full_spread_bps','participant_effective_cost_bps'],['Actual volume','Full spread (bp)','Effective cost (bp)']):
-            for i,regime in enumerate(['deferred','atomic']):
-                values=[next(r[key] for r in group if r['x']==x and r['regime']==regime) for x in labels]
-                ax.bar([j+(i-.5)*.36 for j in range(len(labels))],values,width=.36,label=regime.title())
-                ax.set_xticks(range(len(labels)),labels,rotation=45,ha="right",fontsize=10,)
-            ax.set_ylabel(label);ax.grid(axis='y',alpha=.2)
-        axes[0].legend();fig.suptitle(LABELS[scenario]);fig.tight_layout()
-        fig.savefig(out/f'{scenario}.png',dpi=180);fig.savefig(out/f'{scenario}.pdf');plt.close(fig)
-    for scenario in ['netting_capacity','risk_capacity']:
-        group=[r for r in rows if r['scenario']==scenario]
-        # Labels encode fixed availability/residual risk followed by the swept value.
-        groups=list(dict.fromkeys(r['x'].rsplit('; ',1)[0] for r in group))
-        fig,axes=plt.subplots(1,len(groups),figsize=(4*len(groups),3.8),squeeze=False)
-        for ax,label in zip(axes[0],groups):
-            for regime in ['deferred','atomic']:
-                subset=[r for r in group if r['regime']==regime and r['x'].rsplit('; ',1)[0]==label]
-                xs=[float(r['x'].rsplit('=',1)[1]) for r in subset]
-                ax.plot(xs,[r['volume'] for r in subset],marker='o',label=regime.title())
-                if regime=='atomic':ax.plot(xs,[r['volume_unconstrained'] for r in subset],':',color='gray',label='Atomic unconstrained')
-            ax.set_title(label,fontsize=9);ax.set_ylabel('Actual volume');ax.set_xlabel('Netting' if scenario=='netting_capacity' else 'Risk benefit (bp)');ax.grid(alpha=.2)
-        axes[0][0].legend(fontsize=10);fig.tight_layout()
-        fig.savefig(out/f'{scenario}.png',dpi=180);fig.savefig(out/f'{scenario}.pdf');plt.close(fig)
+
+    metrics = [
+        ("volume", "Actual volume"),
+        ("full_spread_bps", "Full spread (bp)"),
+        ("participant_effective_cost_bps", "Effective cost (bp)"),
+    ]
+
+    # Category comparisons: horizontal bars, one panel per row.
+    for scenario in [
+        "cost_cases",
+        "participant_profile",
+        "participant_buffers",
+    ]:
+        group = [
+            r for r in rows
+            if r["scenario"] == scenario
+        ]
+        labels = list(dict.fromkeys(r["x"] for r in group))
+        display_labels = [
+            textwrap.fill(
+                str(label).replace("_", " "),
+                width=25,
+            )
+            for label in labels
+        ]
+
+        panel_height = max(2.1, 0.34 * len(labels))
+        fig, axes = plt.subplots(
+            3, 1,
+            figsize=(6.5, 3 * panel_height),
+            layout="constrained",
+        )
+
+        for ax, (key, xlabel) in zip(axes, metrics):
+            for i, regime in enumerate(("deferred", "atomic")):
+                values = [
+                    next(
+                        r[key] for r in group
+                        if r["x"] == label
+                        and r["regime"] == regime
+                    )
+                    for label in labels
+                ]
+
+                positions = [
+                    j + (i - 0.5) * 0.36
+                    for j in range(len(labels))
+                ]
+
+                ax.barh(
+                    positions,
+                    values,
+                    height=0.36,
+                    label=regime.title(),
+                )
+
+            ax.set_yticks(
+                range(len(labels)),
+                display_labels,
+            )
+            ax.invert_yaxis()
+            ax.set_xlabel(xlabel)
+            ax.grid(axis="x", alpha=0.2)
+            ax.set_axisbelow(True)
+
+        axes[0].legend(
+            loc="best",
+            frameon=False,
+        )
+
+        fig.savefig(
+            out / f"{scenario}.png",
+            dpi=200,
+            bbox_inches="tight",
+        )
+        fig.savefig(
+            out / f"{scenario}.pdf",
+            bbox_inches="tight",
+        )
+        plt.close(fig)
+
+    # Capacity comparisons: one panel per row.
+    for scenario in ["netting_capacity", "risk_capacity"]:
+        group = [
+            r for r in rows
+            if r["scenario"] == scenario
+        ]
+
+        groups = list(dict.fromkeys(
+            r["x"].rsplit("; ", 1)[0]
+            for r in group
+        ))
+
+        fig, axes = plt.subplots(
+            len(groups), 1,
+            figsize=(6.5, 2.3 * len(groups)),
+            squeeze=False,
+            layout="constrained",
+        )
+
+        for ax, label in zip(axes[:, 0], groups):
+            for regime in ("deferred", "atomic"):
+                subset = [
+                    r for r in group
+                    if r["regime"] == regime
+                    and r["x"].rsplit("; ", 1)[0] == label
+                ]
+                subset = sorted(
+                    subset,
+                    key=lambda r: float(
+                        r["x"].rsplit("=", 1)[1]
+                    ),
+                )
+
+                xs = [
+                    float(r["x"].rsplit("=", 1)[1])
+                    for r in subset
+                ]
+
+                ax.plot(
+                    xs,
+                    [r["volume"] for r in subset],
+                    marker="o",
+                    markersize=4,
+                    label=regime.title(),
+                )
+
+                if regime == "atomic":
+                    ax.plot(
+                        xs,
+                        [
+                            r["volume_unconstrained"]
+                            for r in subset
+                        ],
+                        linestyle=":",
+                        color="gray",
+                        label="Atomic unconstrained",
+                    )
+
+            ax.set_title(label)
+            ax.set_ylabel("Actual volume")
+            ax.set_xlabel(
+                "Netting"
+                if scenario == "netting_capacity"
+                else "Risk benefit (bp)"
+            )
+            ax.grid(alpha=0.2)
+
+        axes[0, 0].legend(
+            loc="best",
+            frameon=False,
+        )
+
+        fig.savefig(
+            out / f"{scenario}.png",
+            dpi=200,
+            bbox_inches="tight",
+        )
+        fig.savefig(
+            out / f"{scenario}.pdf",
+            bbox_inches="tight",
+        )
+        plt.close(fig)

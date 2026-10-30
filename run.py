@@ -33,13 +33,14 @@ def main():
     for x in config['sweeps']['eta_M_D']: add('mm_netting',x,replace(p,eta_M_D=x))
     for x in config['sweeps']['eta_P_D']: add('participant_netting',x,replace(p,eta_P_D=x))
     for x in config['sweeps']['H']: add('initial_securities',x,replace(p,H=x))
-    for x in config['sweeps']['L_D']: add('additional_access',x,replace(p,H=10,eta_M_D=.5,L_D=x))
+    for x in config['sweeps']['L_D']: add('additional_access',x,replace(p,H=10,L_D=x))
     for x in config['sweeps']['cost_multipliers']:
         add('resource_cost_scale',x,replace(p,**{k:getattr(p,k)*x for k in ('r_MC','r_MS','r_PC','r_PS')}))
     for x in config['sweeps']['demand_multipliers']:
         add('demand_sensitivity',x,replace(p,B=p.B*x))
         add('position_cost',x,replace(p,gamma=p.gamma*x))
         candidate=json.loads(json.dumps(config))
+        candidate['demand'].pop('reference_elasticity',None)
         candidate['demand']['B']=p.B*x
         try:
             recalibrated=load_parameters(candidate)
@@ -47,6 +48,14 @@ def main():
             print(f'Skipped reference-preserving B multiplier {x}: {exc}')
         else:
             add('demand_recalibrated',x,recalibrated)
+    for elasticity in config['sweeps'].get('reference_elasticities',[]):
+        candidate=json.loads(json.dumps(config))
+        candidate['demand']['reference_elasticity']=elasticity
+        add('elasticity_calibration',elasticity,load_parameters(candidate))
+    for eta in [.25,.5,.75,.97]:
+        add('common_netting',eta,replace(p,eta_M_D=eta,eta_P_D=eta))
+    for em,ep in [(.75,.25),(.25,.75),(.97,.5),(.5,.97)]:
+        add('netting_profiles',f'M={em}, P={ep}',replace(p,eta_M_D=em,eta_P_D=ep))
     total = p.r_MC+p.r_MS+p.r_PC+p.r_PS
     for x in [.25,.5,.75]:
         add('cost_incidence',x,replace(p,r_MC=0,r_MS=total*x,r_PC=total*(1-x),r_PS=0))
@@ -96,21 +105,103 @@ def main():
             "legend.fontsize": 11,
             "axes.titlesize": 13,
         })
-        for scenario in sorted({r['scenario'] for r in rows}-{'baseline','participant_profile','cost_cases','netting_capacity','risk_capacity','participant_buffers'}):
-            fig, axes = plt.subplots(1,3,figsize=(10,3.6))
-            for regime in ('deferred','atomic'):
-                group = sorted((r for r in rows if r['scenario']==scenario and r['regime']==regime),key=lambda r:r['x'])
-                for ax,key,label in zip(axes,['volume','full_spread_bps','participant_effective_cost_bps'],['Volume (normalised units)','Full spread (bp)','Effective participant cost (bp)']):
-                    ax.plot([r['x'] for r in group],[r[key] for r in group],marker='o',label=regime.title())
-                    ax.set_ylabel(label);ax.set_xlabel(scenario.replace('_',' '));ax.grid(alpha=.2)
-            if scenario == 'initial_securities':
-                atomic_u = solve(p,'atomic')['volume_unconstrained']
-                axes[0].axvline(atomic_u/2,color='gray',ls='--',label='Atomic binding threshold')
-            axes[0].legend()
-            fig.suptitle('Illustrative scenario: '+scenario.replace('_',' '))
-            fig.tight_layout()
-            fig.savefig(out/f'{scenario}.png',dpi=180)
-            fig.savefig(out/f'{scenario}.pdf', bbox_inches="tight")
+        excluded = {
+            "baseline",
+            "participant_profile",
+            "cost_cases",
+            "netting_capacity",
+            "risk_capacity",
+            "participant_buffers",
+            "netting_profiles",
+        }
+
+        xlabels = {
+            "elasticity_calibration": "Reference elasticity magnitude",
+            "common_netting": "Common deferred netting",
+            "initial_securities": "Initial securities H",
+            "additional_access": "Additional access L_D",
+            "mm_netting": "Market-maker netting",
+            "participant_netting": "Participant netting",
+            "resource_cost_scale": "Resource-cost multiplier",
+            "demand_sensitivity": "Demand-sensitivity multiplier",
+            "position_cost": "Position-cost multiplier",
+            "demand_recalibrated": "Demand-sensitivity multiplier",
+            "cost_incidence": "Market-maker cost share",
+            "risk": "Risk benefit (bp)",
+            "atomic_cost_scale": "Atomic resource-cost multiplier",
+            "securities_low_cost": "Annual securities fee (bp)",
+        }
+
+        metrics = [
+            ("volume", "Volume"),
+            ("full_spread_bps", "Full spread (bp)"),
+            ("participant_effective_cost_bps", "Effective cost (bp)"),
+        ]
+
+        for scenario in sorted(
+            {r["scenario"] for r in rows} - excluded
+        ):
+            fig, axes = plt.subplots(
+                1, 3,
+                figsize=(9, 3.3),
+                layout="constrained",
+            )
+
+            for regime in ("deferred", "atomic"):
+                group = sorted(
+                    (
+                        r for r in rows
+                        if r["scenario"] == scenario
+                        and r["regime"] == regime
+                    ),
+                    key=lambda r: r["x"],
+                )
+
+                for ax, (key, ylabel) in zip(axes, metrics):
+                    ax.plot(
+                        [r["x"] for r in group],
+                        [r[key] for r in group],
+                        marker="o",
+                        markersize=4,
+                        label=regime.title(),
+                    )
+                    ax.set_ylabel(ylabel)
+                    ax.set_xlabel(
+                        xlabels.get(
+                            scenario,
+                            scenario.replace("_", " ").title(),
+                        )
+                    )
+                    ax.grid(alpha=0.2)
+
+            if scenario == "initial_securities":
+                atomic_threshold = (
+                    solve(p, "atomic")["volume_unconstrained"] / 2
+                )
+
+                axes[0].axvline(
+                    atomic_threshold,
+                    color="gray",
+                    linestyle="--",
+                    linewidth=1,
+                )
+
+            # Keep the legend short and inside the plotting area.
+            axes[0].legend(
+                loc="best",
+                fontsize=9,
+                frameon=False,
+            )
+
+            fig.savefig(
+                out / f"{scenario}.png",
+                dpi=200,
+                bbox_inches="tight",
+            )
+            fig.savefig(
+                out / f"{scenario}.pdf",
+                bbox_inches="tight",
+            )
             plt.close(fig)
     from reporting import report, extra_figures
     if not args.no_plots:
