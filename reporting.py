@@ -130,7 +130,9 @@ def extra_figures(rows, out):
             ax.set_axisbelow(True)
 
         axes[0].legend(
-            loc="best",
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.02),
+            ncol=2,
             frameon=False,
         )
 
