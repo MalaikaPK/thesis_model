@@ -90,10 +90,11 @@ def extra_figures(rows, out):
             for label in labels
         ]
 
-        panel_height = max(2.1, 0.34 * len(labels))
+        panel_height = max(3.3, 0.38 * len(labels))
+
         fig, axes = plt.subplots(
-            3, 1,
-            figsize=(6.5, 3 * panel_height),
+            1, 3,
+            figsize=(12, panel_height),
             layout="constrained",
         )
 
@@ -160,13 +161,13 @@ def extra_figures(rows, out):
         ))
 
         fig, axes = plt.subplots(
-            len(groups), 1,
-            figsize=(6.5, 2.3 * len(groups)),
+            1, len(groups),
+            figsize=(10, 3.3),
             squeeze=False,
             layout="constrained",
         )
 
-        for ax, label in zip(axes[:, 0], groups):
+        for ax, label in zip(axes[0, :], groups):
             for regime in ("deferred", "atomic"):
                 subset = [
                     r for r in group
