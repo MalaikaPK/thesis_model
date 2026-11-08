@@ -119,7 +119,7 @@ def main():
             "elasticity_calibration": "Reference elasticity magnitude",
             "common_netting": "Common deferred netting",
             "initial_securities": "Initial securities H",
-            "additional_access": "Additional access L_D",
+            "additional_access": r"Additional access $L_D$",
             "mm_netting": "Market-maker netting",
             "participant_netting": "Participant netting",
             "resource_cost_scale": "Cost multiplier",
