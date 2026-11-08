@@ -66,7 +66,7 @@ def main():
     zero = dict(r_MC=0,r_MS=0,r_PC=0,r_PS=0)
     add('cost_cases','Only market maker',replace(p,r_PC=0,r_PS=0))
     add('cost_cases','Only participant',replace(p,r_MC=0,r_MS=0))
-    add('cost_cases','Cheap MM cash',p)
+    add('cost_cases','Reference',p)
     add('cost_cases','Positive MM cash',replace(p,r_MC=p.r_PC))
     add('cost_cases','Zero costs, H=75',replace(p,H=75,**zero))
     add('cost_cases','Zero costs, H=25',replace(p,H=25,**zero))
@@ -80,7 +80,7 @@ def main():
             add('risk_capacity',f'H={H}, residual={residual} bp; benefit={benefit}',replace(p,H=H),risks=risks)
     profiles=[('Cash binds',25,75,75),('More cash',40,75,75),('Securities bind',75,25,75),
               ('More securities',75,40,75),('Both scarce',25,25,75),('More cash only',75,25,75),
-              ('MM binds',75,75,25),('Larger buffers, MM binds',100,100,25)]
+              ('Atomic MM binds',75,75,25),('Larger buffers, atomic MM binds',100,100,25)]
     for label,C,S,H in profiles:
         add('participant_buffers',label,replace(p,H=H,eta_P_D=0),participant=dict(cash=C,securities=S,extra_cash_D=0,extra_securities_D=0))
     for scale in config['sweeps']['cost_multipliers']:
@@ -128,7 +128,7 @@ def main():
             "demand_recalibrated": r"Multiplier on $B$",
             "cost_incidence": "MM cost share",
             "risk": "Risk benefit (bp)",
-            "atomic_cost_scale": "Atomic cost multiplierr",
+            "atomic_cost_scale": "Atomic cost multiplier",
             "securities_low_cost": "Annual securities fee (bp)",
         }
 
@@ -137,6 +137,20 @@ def main():
             ("full_spread_bps", "Full spread (bp)"),
             ("participant_effective_cost_bps", "Effective cost (bp)"),
         ]
+
+        netting_rows = [
+            row for row in rows
+            if row["scenario"] in {"mm_netting", "participant_netting"}
+        ]
+
+        netting_y_limits = {}
+
+        for key, _ in metrics:
+            values = [row[key] for row in netting_rows]
+            lower = min(values)
+            upper = max(values)
+            padding = 0.05 * max(upper - lower, abs(upper) * 0.01, 1e-9)
+            netting_y_limits[key] = (lower - padding, upper + padding)
 
         for scenario in sorted(
             {r["scenario"] for r in rows} - excluded
@@ -192,6 +206,10 @@ def main():
                 fontsize=9,
                 frameon=False,
             )
+
+            if scenario in {"mm_netting", "participant_netting"}:
+                for ax, (key, _) in zip(axes, metrics):
+                    ax.set_ylim(netting_y_limits[key])
 
             fig.savefig(
                 out / f"{scenario}.png",
