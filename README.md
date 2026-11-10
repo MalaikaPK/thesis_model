@@ -32,3 +32,37 @@ model.py: calibration, validation and equilibrium. run.py: scenarios and figures
 New outputs: coverage, critical securities access, capacity volume shortfall, effective-cost and spread wedges, securities shadow value, and the unconstrained marginal-cost benchmark. With participant constraints, the total shortfall is relative to the common unconstrained optimum; mm_capacity_shortfall instead ignores participant caps. The shadow value is the right derivative for extra MM access and is zero at a tie with a fixed participant cap.
 
 Alternative elasticity calibrations use 1.25, 1.5 and 2.0. Demand-slope multiplier sweeps are separate fixed-intercept experiments. The additional-access scenario now retains reference MM netting (0.75), with H=10.
+
+## Continuous threshold analysis
+
+Run `python run.py` to regenerate all figures and CSVs. The original benchmark
+uses an atomic peak delivery share of 0.5. Set `alpha_A` in the configuration
+to change that share. Deferred peak deliveries retain the original sequence.
+Atomic gross deliveries remain V/2 even when the peak initial requirement is
+lower because receipts become available between deliveries.
+
+- **netting_thresholds** maps both deferred netting rates. The left panel shows
+  the proportional atomic resource-cost reduction at equal desired volume.
+  The right panel shows the full-spread difference at unchanged resource
+  prices and equal-spread lines under both pricing rules. Capacity is slack
+  for these analytical comparisons.
+- **sequence_thresholds** compares continuous initial access curves at fixed
+  proportional sequences. One, two and four equal sell–buy blocks correspond
+  to peak shares of 0.5, 0.25 and 0.125. Black dots mark equal positive-trade
+  quotes for the configured atomic sequence.
+- **risk_thresholds** shows the deferred risk-cost saving needed to exceed
+  realised deferred volume at given atomic capacity. Zero residual atomic
+  risk and equal incidence of deferred risk cost are assumed.
+- **advance_access** treats H=25 as a given buffer and lets the dealer buy
+  extra securities reservation at a constant illustrative fee, separately
+  from per-trade mobilisation costs. This assumes the reserved securities
+  are available before delivery and that there is no upper reservation limit.
+- **participant_buffer_thresholds** marks where cash stops raising realised
+  volume given securities holdings and the dealer's own capacity.
+- **elasticity_thresholds** varies elasticity while preserving the deferred
+  reference targets. The left boundary is the lower limit for positive gamma.
+
+`thresholds.csv` lists the analytical breakpoints. The detailed grids retain
+full precision. Values and price proxies are illustrative. The spread gap is
+atomic minus deferred, and all spread figures use full quoted spreads.
+The palette uses the UCPH design guide's red (#901A1E) and grey (#666666).

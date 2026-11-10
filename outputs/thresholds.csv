@@ -1,0 +1,32 @@
+analysis,case,value,unit_or_interpretation
+resource_cost,"eta_M_D=0.75, eta_P_D=0",0.7554347826086956,atomic cost multiplier at tie
+risk,"eta_M_D=0.75, eta_P_D=0",0.15625,bp at desired-volume tie
+resource_cost,"eta_M_D=0.75, eta_P_D=0.25",0.5869565217391304,atomic cost multiplier at tie
+risk,"eta_M_D=0.75, eta_P_D=0.25",0.2638888888888889,bp at desired-volume tie
+resource_cost,"eta_M_D=0.75, eta_P_D=0.75",0.25,atomic cost multiplier at tie
+risk,"eta_M_D=0.75, eta_P_D=0.75",0.47916666666666663,bp at desired-volume tie
+spread,profit-maximising,0.2577213452299245,"eta_P_D at tie; feasible only in [0,1)"
+spread,marginal cost,0.8892017049939483,"eta_P_D at tie; feasible only in [0,1)"
+H,deferred capacity ceases binding,12.5,securities
+L_D,deferred capacity ceases binding at H=10,2.5,securities
+H,atomic capacity ceases binding; alpha=0.5,44.277025158971526,securities
+H,realised spread tie; alpha=0.5,3.095872170439,securities
+H,realised spread tie; alpha=0.5,40.712383488682,securities
+H,atomic capacity ceases binding; alpha=0.25,22.138512579485763,securities
+H,realised spread tie; alpha=0.25,4.643808255659,securities
+H,realised spread tie; alpha=0.25,20.356191744341,securities
+H,atomic capacity ceases binding; alpha=0.125,11.069256289742881,securities
+access_price,"no extra buffer; H0=25, alpha=0.5",3.228009259259259,bp per security reserved
+access_price,"no extra buffer; H0=25, alpha=0.25",0.0,bp per security reserved
+access_price,"no extra buffer; H0=25, alpha=0.125",0.0,bp per security reserved
+component_cost,cash,-1.1562499999999996,atomic multiplier at volume tie; negative means infeasible alone
+component_cost,securities,-0.1499999999999999,atomic multiplier at volume tie; negative means infeasible alone
+participant_cash,deferred; H=25; S=25,25.0,cash units; further cash alone does not raise volume
+participant_cash,deferred; H=25; S=75,46.14321260713299,cash units; further cash alone does not raise volume
+participant_cash,atomic; H=25; S=25,25.0,cash units; further cash alone does not raise volume
+participant_cash,atomic; H=25; S=75,25.0,cash units; further cash alone does not raise volume
+participant_cash,deferred; H=75; S=25,25.0,cash units; further cash alone does not raise volume
+participant_cash,deferred; H=75; S=75,46.14321260713299,cash units; further cash alone does not raise volume
+participant_cash,atomic; H=75; S=25,25.0,cash units; further cash alone does not raise volume
+participant_cash,atomic; H=75; S=75,44.277025158971526,cash units; further cash alone does not raise volume
+calibration,minimum reference elasticity,1.0652482269503547,gamma=0 at boundary; admissible strictly above

@@ -1,40 +1,19 @@
-# Opdateret kapitel 4 og Python
+# Kontinuerte tærskler til specialet
 
-Dette er en ny arbejdskopi. De uploadede originaler er ikke erstattet.
+Åbn `outputs/results_overview.html` for figurer og resultater. PDF-figurerne kan indsættes direkte i Overleaf. De eksisterende scenarier er med i pakken sammen med de nye analyser.
 
-## Overleaf
-
-Mappen thesis indeholder hele projektet med:
-- omskrevet sections/results.tex (kapitel 4);
-- opdateret sections/appendix.tex;
-- genberegnede figurer;
-- seks nye referencer i bibliography.bib, også samlet separat i new_references.bib;
-- nye referencetal i abstract, introduktion og konklusion;
-- sections/market_layers_perspective.tex: valgfri perspektivering til diskussionskapitlet. Filen er ikke tilføjet til main.tex.
-
-Opret gerne et separat Overleaf-projekt fra indholdet af thesis, så versionerne er lette at sammenligne. Ellers erstat de nævnte filer og figures-mappen i en kopi af dit eksisterende projekt. Kapitel 2 og 3 er ikke redigeret.
-
-## Python
-
-Kør fra python-mappen:
+Kør beregningerne igen fra mappen med `run.py`.
 
     python -m pip install -r requirements.txt
     python run.py
 
-Åbn outputs/results_overview.html. outputs/results.csv indeholder alle resultater med fuld præcision. Brug PDF-figurerne i specialet.
+## Placering i specialet
 
-Reference: eta_M,D=eta_P,D=0.75, referenceelasticitet=1.5, deferred volumen=100, spread=5 bp. Effektive resource-cost proxies er uændrede. B beregnes nu fra referenceelasticiteten; A og gamma kalibreres derefter. Referenceparametrene fastholdes i almindelige scenarier. Elasticitetskalibreringer med 1.25 og 2.0 er separate forsøg.
+- **§3.5.** Definér den maksimale kumulerede nettoudlevering som andel af volumen, alpha_A. Ved fast sekvens og proportionale handelsblokke er den nødvendige startbeholdning alpha_A gange volumen. Kapaciteten er H/alpha_A for positiv alpha_A. Ved alpha_A=0 giver denne sekvens ingen securities-kapacitetsgrænse. Gross obligations kan stadig være V/2.
+- **§4.3.** Brug sequence_thresholds.pdf. Figuren viser kontinuerte H-kurver for alternative leveringssekvenser. Det sorte punkt viser samme quoted spread for den konfigurerede atomiske sekvens. Se thresholds.csv for alle beregnede krydspunkter.
+- **§4.4 og §4.6.** Brug netting_thresholds.pdf. Venstre panel viser den nødvendige atomiske ressourcebesparelse ved forskellige nettinggrader. Højre panel viser quoted spread ved faste ressourcepriser og grænsen for lige spread under begge prisregler.
+- **§4.4.3 og appendiks.** Brug elasticity_thresholds.pdf og alternative_profiles.csv til at skelne mellem genkalibrering og ændrede ressourceomkostninger ved faste efterspørgselsparametre.
+- **§4.5.** Brug risk_thresholds.pdf og participant_buffer_thresholds.pdf til at vise grænserne for højere realiseret volumen og bindende deltagerressourcer.
+- **Valgfri modeludvidelse.** Brug advance_access.pdf til at vise optimal forhåndsadgang ved en særskilt reservationspris. Den antagne pris dækker forhåndsreservation, mens det eksisterende ressourceled dækker mobilisering pr. handel. Læs README.md for antagelserne.
 
-Beregnet atomic referencevolumen: 88.55405; spread: 4.75213 bp; effektiv participant cost: 2.80662 bp. Tallene er scenarieresultater, ikke empiriske effektestimater.
-
-Nye felter: critical_securities_access, mm_coverage, participant_coverage, capacity_volume_shortfall, mm_capacity_shortfall, capacity_effective_cost_wedge_bps, capacity_spread_wedge_bps, securities_shadow_value, mc_volume_unconstrained og mc_full_spread_unconstrained_bps. Marginal-cost-benchmarket er ukonstraintet og bruger samme demandparametre uden genkalibrering. Under participant constraints er den samlede shortfall ikke nødvendigvis forårsaget af MM alene. Shadow value rapporterer højreafledningen ved mere MM-access; den er nul, hvis en uændret participant-cap er mindst lige så stram.
-
-## Kontrol
-
-Python er kørt med figurgenerering. Referencemål og elasticitet er kontrolleret. Ti kapacitetstilfælde er sammenholdt med en uafhængig bounded numerical profit optimisation og finite-difference-kontrol af shadow value. Citation keys og kildekodens krydshenvisninger er kontrolleret.
-
-Kapitel 4 er syntax-kompileret separat med forenklet præambel og citation placeholders. Ingen overfull-box-fejl blev rapporteret. Fuld specialekompilering og færdig bibliography-layout kunne ikke kontrolleres lokalt: biblatex-chicago og biber findes ikke her. Compile derfor den komplette version i Overleaf og kontrollér bibliografi, sidetal og figurplacering. Der leveres ikke en færdigkompileret specialepdf.
-
-## Fortolkning
-
-Netting 0.75 og elasticitet 1.5 er litteraturmotiverede valg; kilderne estimerer ikke modellens specifikke agentparametre. En dags ressourcebrug og identiske omkostningsplaner på tværs af regimer er antagelser. Kildekontrollen af de nye referencer er beskrevet i samtalen. Nasdaq-spreadobservationen er bevaret fra dit udkast og ikke genkontrolleret i denne koderevision.
+Titlen og problemformuleringen beholdes. Figurernes priser angives som fulde quoted spreads. Der er ingen LaTeX-kilde i pakken.

@@ -5,6 +5,8 @@ import json
 from dataclasses import asdict, replace
 from pathlib import Path
 from model import load_parameters, solve
+from reporting import REGIME_STYLE
+from thresholds import analyse
 
 
 def main():
@@ -33,7 +35,10 @@ def main():
     for x in config['sweeps']['eta_M_D']: add('mm_netting',x,replace(p,eta_M_D=x))
     for x in config['sweeps']['eta_P_D']: add('participant_netting',x,replace(p,eta_P_D=x))
     for x in config['sweeps']['H']: add('initial_securities',x,replace(p,H=x))
-    for x in config['sweeps']['L_D']: add('additional_access',x,replace(p,H=10,L_D=x))
+    access_case = replace(p, H=10)
+    access_kink = max(0, solve(access_case, "deferred")["critical_securities_access"] - 10)
+    for x in sorted(set(config["sweeps"]["L_D"]) | {access_kink}):
+        add("additional_access", x, replace(access_case, L_D=x))
     for x in config['sweeps']['cost_multipliers']:
         add('resource_cost_scale',x,replace(p,**{k:getattr(p,k)*x for k in ('r_MC','r_MS','r_PC','r_PS')}))
     for x in config['sweeps']['demand_multipliers']:
@@ -54,7 +59,7 @@ def main():
         add('elasticity_calibration',elasticity,load_parameters(candidate))
     for eta in [.25,.5,.75,.97]:
         add('common_netting',eta,replace(p,eta_M_D=eta,eta_P_D=eta))
-    for em,ep in [(.75,.25),(.25,.75),(.97,.5),(.5,.97)]:
+    for em,ep in [(.75,0),(.75,.25),(.25,.75),(.97,.5),(.5,.97)]:
         add('netting_profiles',f'M={em}, P={ep}',replace(p,eta_M_D=em,eta_P_D=ep))
     total = p.r_MC+p.r_MS+p.r_PC+p.r_PS
     for x in [.25,.5,.75]:
@@ -178,6 +183,7 @@ def main():
                         marker="o",
                         markersize=4,
                         label=regime.title(),
+                        **REGIME_STYLE[regime],
                     )
                     ax.set_ylabel(ylabel)
                     ax.set_xlabel(
@@ -190,7 +196,7 @@ def main():
 
             if scenario == "initial_securities":
                 atomic_threshold = (
-                    solve(p, "atomic")["volume_unconstrained"] / 2
+                    solve(p, "atomic")["critical_securities_access"]
                 )
 
                 axes[0].axvline(
@@ -199,6 +205,10 @@ def main():
                     linestyle="--",
                     linewidth=1,
                 )
+
+            if scenario == "additional_access":
+                axes[0].axvline(access_kink, color=REGIME_STYLE["deferred"]["color"],
+                                linestyle=":", linewidth=1)
 
             # Keep the legend short and inside the plotting area.
             axes[0].legend(
@@ -224,7 +234,8 @@ def main():
     from reporting import report, extra_figures
     if not args.no_plots:
         extra_figures(rows,out)
-    report(rows,p,out,plots=not args.no_plots)
+    analyses = analyse(p, config, out, plots=not args.no_plots)
+    report(rows,p,out,plots=not args.no_plots, analyses=analyses)
     print(f'Outputs: {out}')
     print('Open results_overview.html for readable tables and figures.')
 

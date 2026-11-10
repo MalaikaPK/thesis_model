@@ -1,5 +1,5 @@
 """Chapter 3 static equilibrium. Prices/costs are fractions of p=1.
-Gross deliveries are not peak funding stocks. No dynamic resource reuse is modelled.
+Gross deliveries are not peak funding stocks. Atomic peak deliveries depend on a fixed, volume-scaled sequence.
 """
 from dataclasses import dataclass, asdict
 from math import isfinite
@@ -37,14 +37,17 @@ class Parameters:
     r_MS: float
     r_PC: float
     r_PS: float
+    alpha_A: float = 0.5
 
     def validate(self):
         if not all(isfinite(v) for v in asdict(self).values()):
             raise ValueError('All parameters must be finite')
         if self.A <= 0 or self.B <= 0 or self.gamma <= 0:
             raise ValueError('A, B and gamma must be positive')
-        if not 0 < self.eta_M_D < 1 or not 0 <= self.eta_P_D < 1 or self.eta_M_A != 0 or self.eta_P_A != 0:
-            raise ValueError('Deferred eta must be strictly between zero and one')
+        if not 0 <= self.eta_M_D < 1 or not 0 <= self.eta_P_D < 1 or self.eta_M_A != 0 or self.eta_P_A != 0:
+            raise ValueError('Deferred netting must be in [0, 1) and atomic netting must be zero')
+        if not 0 <= self.alpha_A <= 0.5:
+            raise ValueError('Atomic peak delivery share must be in [0, 0.5]')
         if min(self.H, self.L_D, self.r_MC, self.r_MS, self.r_PC, self.r_PS) < 0:
             raise ValueError('Availability and resource costs must be nonnegative')
 
@@ -59,7 +62,7 @@ def load_parameters(config):
         s = d['reference_full_spread_bps'] / 10000
         cp_ref = (1-eta_P)*(r['r_PC']+r['r_PS'])/2
         B = d['reference_elasticity']*V/(s/2+cp_ref) if 'reference_elasticity' in d else d['B']
-        if B <= 0 or V <= 0 or not 0 < eta_M < 1 or not 0 <= eta_P < 1:
+        if B <= 0 or V <= 0 or not 0 <= eta_M < 1 or not 0 <= eta_P < 1:
             raise ValueError('Invalid reference targets')
         cm = (1-eta_M)*(r['r_MC']+r['r_MS'])/2
         cp = (1-eta_P)*(r['r_PC']+r['r_PS'])/2
@@ -71,7 +74,7 @@ def load_parameters(config):
         A, B, gamma = d['A'], d['B'], d['gamma']
     else:
         raise ValueError('Demand mode must be reference or direct')
-    p = Parameters(A, B, gamma, eta_M, eta_P, config.get('eta_M_A',0), config.get('eta_P_A',0), config['H'], config['L_D'], **r)
+    p = Parameters(A, B, gamma, eta_M, eta_P, config.get('eta_M_A',0), config.get('eta_P_A',0), config['H'], config['L_D'], **r, alpha_A=config.get('alpha_A', 0.5))
     p.validate()
     return p
 
@@ -90,7 +93,8 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
     cm = cm_resource+risk_M_bps/10000
     cp = cp_resource+risk_P_bps/10000
     vu = max(0., (p.A-p.B*(cm+cp))/(2+p.gamma*p.B))
-    cap_M = 2*K/(1-eta_M)
+    delivery_share = (1-eta_M)/2 if regime == "deferred" else p.alpha_A
+    cap_M = K/delivery_share if delivery_share else float("inf")
     cap_P = float('inf')
     if participant is not None:
         if eta_P != 0:
@@ -109,7 +113,7 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
     total_gap = vu-v
     mm_gap = max(0.,vu-cap_M)
     cap = min(cap_M,cap_P)
-    shadow = (2/p.B+p.gamma)*max(0.,vu-cap)*2/(1-eta_M) if cap_M < cap_P and cap_M < vu else 0.
+    shadow = (2/p.B+p.gamma)*max(0.,vu-cap)/delivery_share if cap_M < cap_P and cap_M < vu else 0.
     # At tied caps, expanding MM access alone cannot increase volume: right derivative is zero.
     vu_mc = max(0.,(p.A-p.B*(cm+cp))/(1+p.gamma*p.B))
     fm = (1-eta_M)*v/2
@@ -120,7 +124,8 @@ def solve(p, regime, risk_M_bps=0, risk_P_bps=0, participant=None):
         capacity_volume_shortfall=total_gap, mm_capacity_shortfall=mm_gap,
         capacity_effective_cost_wedge_bps=total_gap/p.B*10000,
         capacity_spread_wedge_bps=2*total_gap/p.B*10000,
-        critical_securities_access=(1-eta_M)*vu/2,
+        critical_securities_access=delivery_share*vu,
+        peak_securities_requirement=delivery_share*v,
         securities_shadow_value=shadow,
         local_demand_elasticity=p.B*(half+cp)/v if v>0 else '',
         mc_volume_unconstrained=vu_mc,
