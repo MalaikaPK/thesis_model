@@ -246,6 +246,175 @@ def analyse(p, config, out, plots=True):
     if price_rows:
         figure("advance_access", "Optimal securities reservation at H₀ = 25", draw_access)
 
+        def draw_spread_mechanism(plt):
+            crossings = spread_crossings(p, deferred, atomic, max_h)
+            hs = np.unique(np.r_[
+                np.linspace(0, max_h, 401),
+                h_deferred,
+                p.alpha_A * atomic["volume_unconstrained"],
+                crossings,
+            ])
+
+            volume_gaps = []
+            spread_gaps = []
+
+            for h in hs:
+                case = replace(p, H=float(h))
+                d = solve(case, "deferred")
+                a = solve(case, "atomic")
+
+                volume_gaps.append(d["volume"] - a["volume"])
+                spread_gaps.append(
+                    a["full_spread_bps"] - d["full_spread_bps"]
+                    if min(a["volume"], d["volume"]) > 0
+                    else np.nan
+                )
+
+            own_cost_gap = (
+                atomic["participant_cost_per_trade_bps"]
+                - deferred["participant_cost_per_trade_bps"]
+            ) / 10000
+
+            volume_at_spread_tie = p.B * own_cost_gap
+
+            fig, axes = plt.subplots(
+                1, 2,
+                figsize=(10, 3.8),
+                layout="constrained",
+            )
+
+            axes[0].plot(
+                hs, volume_gaps,
+                color=KU_RED,
+                label=r"Realised volume gap $V_D^*-V_A^*$",
+            )
+            axes[0].axhline(
+                volume_at_spread_tie,
+                color=KU_GREY,
+                linestyle="--",
+                label="Volume gap at equal spreads",
+            )
+
+            axes[1].plot(hs, spread_gaps, color=KU_RED)
+            axes[1].axhline(0, color=KU_GREY, linestyle="--")
+
+            for crossing in crossings:
+                axes[0].scatter(
+                    crossing, volume_at_spread_tie,
+                    color="black", s=20, zorder=4,
+                )
+                axes[1].scatter(
+                    crossing, 0,
+                    color="black", s=20, zorder=4,
+                )
+                axes[1].annotate(
+                    f"H = {crossing:.2f}",
+                    (crossing, 0),
+                    xytext=(5, 10),
+                    textcoords="offset points",
+                    fontsize=9,
+                )
+
+            axes[0].set_ylabel("Deferred minus atomic volume")
+            axes[1].set_ylabel("Atomic minus deferred full spread (bp)")
+            axes[0].legend(frameon=False, fontsize=8)
+
+            for ax in axes:
+                ax.set_xlabel("Initial securities access H")
+                ax.set_xlim(0, max_h)
+                ax.grid(alpha=.18)
+
+            return fig
+
+        figure(
+            "spread_crossing_mechanism",
+            "Volume gaps and equal quoted spreads",
+            draw_spread_mechanism,
+        )
+
+    def draw_combined_costs(plt):
+        scales = np.unique(np.r_[
+            np.linspace(0, 2, 201),
+            deferred_cost / gross_cost if gross_cost else 1,
+        ])
+
+        cost_keys = ("r_MC", "r_MS", "r_PC", "r_PS")
+        groups = [[], [], []]
+
+        for scale in scales:
+            scaled = replace(
+                p,
+                **{
+                    key: getattr(p, key) * float(scale)
+                    for key in cost_keys
+                },
+            )
+            groups[0].append(solve(scaled, "atomic"))
+            groups[1].append(solve(scaled, "deferred"))
+            groups[2].append(deferred)
+
+        fig, axes = plt.subplots(
+            1, 3,
+            figsize=(11, 3.7),
+            layout="constrained",
+        )
+
+        styles = [
+            (KU_RED, "-", "Atomic: costs scaled"),
+            (KU_GREY, "--", "Deferred: costs scaled"),
+            (KU_GREY, ":", "Deferred: reference costs"),
+        ]
+
+        for rows, (colour, line, label) in zip(groups, styles):
+            values = [
+                [row["volume_unconstrained"] for row in rows],
+                [
+                    2 * row["half_spread_decomposition_u_bps"]
+                    for row in rows
+                ],
+                [
+                    (p.A - row["volume_unconstrained"]) / p.B * 10000
+                    for row in rows
+                ],
+            ]
+
+            for ax, ys in zip(axes, values):
+                ax.plot(
+                    scales, ys,
+                    color=colour,
+                    linestyle=line,
+                    label=label,
+                )
+
+        if gross_cost:
+            tie = deferred_cost / gross_cost
+            if 0 <= tie <= 2:
+                axes[0].axvline(
+                    tie,
+                    color="black",
+                    linestyle="--",
+                    linewidth=.8,
+                )
+
+        for ax, ylabel in zip(
+            axes,
+            ("Preferred volume", "Full spread (bp)", "Effective cost (bp)"),
+        ):
+            ax.set(
+                xlabel="Resource-cost multiplier",
+                ylabel=ylabel,
+            )
+            ax.grid(alpha=.18)
+
+        axes[0].legend(frameon=False, fontsize=8)
+        return fig
+
+    figure(
+        "combined_resource_costs",
+        "Common and atomic-only resource-cost scaling",
+        draw_combined_costs,
+    )
+
     auxiliary(p, config, out, figure, thresholds, gross_cost, deferred_cost)
     save_csv(out, "thresholds", ["analysis", "case", "value", "unit_or_interpretation"], thresholds)
     return figures
@@ -348,7 +517,7 @@ def auxiliary(p, config, out, figure, thresholds, gross_cost, deferred_cost):
     def draw_elasticity(plt):
         fig, axes = plt.subplots(1, 3, figsize=(11, 3.7), layout="constrained")
         for ax, index, ylabel in zip(axes, (2, 3, 4),
-                                    ("Desired volume gap", "Full spread gap (bp)", "Atomic capacity threshold H")):
+                                    ("Preferred volume gap", "Full spread gap (bp)", "Atomic capacity threshold H")):
             ax.plot([r[0] for r in rows], [r[index] for r in rows], color=KU_RED)
             ax.axvline(minimum, color=KU_GREY, linestyle="--", linewidth=1)
             ax.set(xlabel="Reference elasticity magnitude", ylabel=ylabel)
