@@ -6,6 +6,7 @@ import numpy as np
 
 from model import solve
 from reporting import KU_GREY, KU_RED, REGIME_STYLE
+from fractions import Fraction
 
 
 def save_csv(out, name, headers, rows):
@@ -82,25 +83,26 @@ def analyse(p, config, out, plots=True):
         fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), layout="constrained")
         limit = max(np.max(np.abs(spread)), 1e-9)
         for ax, values, title, cmap, limits in [
-            (axes[0], 100 * reduction, "Atomic cost reduction at volume tie (%)", sequential, (0, 100)),
-            (axes[1], spread, "Atomic minus deferred full spread (bp)", diverging, (-limit, limit)),
+            (axes[0], 100 * reduction, "Cost reduction at volume tie (%)", sequential, (0, 100)),
+            (axes[1], spread, "Full-spread gap (bp)", diverging, (-limit, limit)),
         ]:
             chart = ax.pcolormesh(em, ep, values, cmap=cmap, vmin=limits[0], vmax=limits[1],
                                   shading="nearest")
-            fig.colorbar(chart, ax=ax, shrink=.84)
+            colourbar = fig.colorbar(chart, ax=ax, shrink=0.9)
+            colourbar.ax.tick_params(labelsize=11)
             ax.set(xlim=(0, 1), ylim=(0, 1), xlabel="Market-maker deferred netting",
                    ylabel="Participant deferred netting", title=title)
             ax.scatter(p.eta_M_D, p.eta_P_D, color="#1d1d1d", edgecolors="white", zorder=4,
                        label="Reference")
         if r_p:
             for factor, style, label in [
-                (1 + p.gamma * p.B, "-", "Profit-maximising spread tie"),
-                (p.gamma * p.B, "--", "Marginal-cost spread tie"),
+                (1 + p.gamma * p.B, "-", "Profit-maximising tie"),
+                (p.gamma * p.B, "--", "Marginal-cost tie"),
             ]:
                 axes[1].plot(eta, eta * r_m / (factor * r_p), color="#1d1d1d",
                              linestyle=style, label=label)
         axes[0].legend(loc="upper left", frameon=False)
-        axes[1].legend(loc="upper left", frameon=False, fontsize=9)
+        axes[1].legend(loc="upper left", frameon=False)
         return fig
 
     figure("netting_thresholds", "Joint netting, resource costs and pricing", draw_netting)
@@ -147,9 +149,13 @@ def analyse(p, config, out, plots=True):
         for ax, key, ylabel in zip(axes, ("volume", "full_spread_bps"), ("Realised volume", "Full spread (bp)")):
             for alpha, line in zip(alphas, ("-", "--", ":", "-.")):
                 rows = capacity_data[alpha]
-                ax.plot([h for h, _, _ in rows],
+                ax.plot(
+                        [h for h, _, _ in rows],
                         [a[key] if a["volume"] or key == "volume" else np.nan for _, _, a in rows],
-                        color=KU_RED, linestyle=line, label=f"Immediate gross, α = {alpha:g}")
+                        color=KU_RED,
+                        linestyle=line,
+                        label=rf"Atomic, $\alpha_A={Fraction(alpha).limit_denominator()}$",
+                    )
             rows = capacity_data[alphas[0]]
             ax.plot([h for h, _, _ in rows],
                     [d[key] if d["volume"] or key == "volume" else np.nan for _, d, _ in rows],
@@ -158,7 +164,7 @@ def analyse(p, config, out, plots=True):
             ax.axvline(p.alpha_A * atomic["volume_unconstrained"], color=KU_RED, linewidth=.7, alpha=.6)
             ax.set(xlabel="Initial securities access H", ylabel=ylabel, xlim=(0, max_h))
             ax.grid(alpha=.18)
-        axes[0].legend(frameon=False, fontsize=9, loc="lower right")
+        axes[0].legend(frameon=False, loc="lower right")
         for crossing in spread_crossings(p, deferred, atomic, max_h):
             row = solve(replace(p, H=crossing), "atomic")
             axes[1].scatter(crossing, row["full_spread_bps"], color="#1d1d1d", s=18, zorder=5)
@@ -193,17 +199,26 @@ def analyse(p, config, out, plots=True):
 
     def draw_risk(plt):
         fig, ax = plt.subplots(figsize=(8, 4.3), layout="constrained")
+        alternative_alpha_color = "#2F6570"
+
         for (alpha, eta_p), rows in risk_data.items():
-            if alpha not in (p.alpha_A, .25):
+            if alpha not in (p.alpha_A, 0.25):
                 continue
-            ax.plot([h for h, _, _ in rows], [v for _, v, _ in rows],
-                    color=KU_RED if alpha == p.alpha_A else KU_GREY,
-                    linestyle="-" if eta_p == p.eta_P_D else "--",
-                    label=f"α = {alpha:g}, participant netting = {eta_p:g}")
-        ax.set(xlabel="Initial securities access H",
-               ylabel="Risk benefit at realised-volume threshold (bp)")
-        ax.grid(alpha=.18)
-        ax.legend(frameon=False, fontsize=9)
+
+            ax.plot(
+                [h for h, _, _ in rows],
+                [v for _, v, _ in rows],
+                color=KU_RED if alpha == p.alpha_A else alternative_alpha_color,
+                linestyle="-" if eta_p == p.eta_P_D else "--",
+                label=rf"$\alpha_A = {alpha:g},\ \eta_{{P,D}} = {eta_p:g}$",
+            )
+
+        ax.set(
+            xlabel=r"Initial securities access $H$",
+            ylabel="Required risk saving (bp)",
+        )
+        ax.grid(alpha=0.18)
+        ax.legend(frameon=False)
         return fig
 
     figure("risk_thresholds", "Risk savings needed for higher realised volume", draw_risk)
@@ -236,11 +251,16 @@ def analyse(p, config, out, plots=True):
         for alpha, style in zip(price_rows, ("-", "--", ":", "-.")):
             rows = price_rows[alpha]
             for index, (ax, ylabel) in enumerate(zip(axes, ("Chosen access H", "Volume", "Full spread (bp)")), 1):
-                ax.plot([row[0] for row in rows], [row[index] for row in rows], color=KU_RED,
-                        linestyle=style, label=f"α = {alpha:g}")
+                ax.plot(
+                        [row[0] for row in rows],
+                        [row[index] for row in rows],
+                        color=KU_RED,
+                        linestyle=style,
+                        label=rf"$\alpha_A={Fraction(alpha).limit_denominator()}$",
+                    )
                 ax.set(xlabel="Reservation price (bp per security)", ylabel=ylabel)
                 ax.grid(alpha=.18)
-        axes[0].legend(frameon=False, fontsize=9)
+        axes[0].legend(frameon=False)
         return fig
 
     if price_rows:
@@ -286,13 +306,13 @@ def analyse(p, config, out, plots=True):
             axes[0].plot(
                 hs, volume_gaps,
                 color=KU_RED,
-                label=r"Realised volume gap $V_D^*-V_A^*$",
+                label="Realised volume gap",
             )
             axes[0].axhline(
                 volume_at_spread_tie,
                 color=KU_GREY,
                 linestyle="--",
-                label="Volume gap at equal spreads",
+                label="Gap at equal spreads",
             )
 
             axes[1].plot(hs, spread_gaps, color=KU_RED)
@@ -301,26 +321,26 @@ def analyse(p, config, out, plots=True):
             for crossing in crossings:
                 axes[0].scatter(
                     crossing, volume_at_spread_tie,
-                    color="black", s=20, zorder=4,
+                    color="black", s=30, zorder=4,
                 )
                 axes[1].scatter(
                     crossing, 0,
-                    color="black", s=20, zorder=4,
+                    color="black", s=30, zorder=4,
                 )
                 axes[1].annotate(
                     f"H = {crossing:.2f}",
                     (crossing, 0),
                     xytext=(5, 10),
                     textcoords="offset points",
-                    fontsize=9,
+                    fontsize=11,
                 )
 
-            axes[0].set_ylabel("Deferred minus atomic volume")
-            axes[1].set_ylabel("Atomic minus deferred full spread (bp)")
-            axes[0].legend(frameon=False, fontsize=8)
+            axes[0].set_ylabel(r"Volume gap $V_D^* - V_A^*$")
+            axes[1].set_ylabel(r"Full spread gap $s_A^* - s_D^*$ (bp)")
+            axes[0].legend(frameon=False)
 
             for ax in axes:
-                ax.set_xlabel("Initial securities access H")
+                ax.set_xlabel(r"Initial securities access $H$")
                 ax.set_xlim(0, max_h)
                 ax.grid(alpha=.18)
 
@@ -360,9 +380,9 @@ def analyse(p, config, out, plots=True):
         )
 
         styles = [
-            (KU_RED, "-", "Atomic: costs scaled"),
-            (KU_GREY, "--", "Deferred: costs scaled"),
-            (KU_GREY, ":", "Deferred: reference costs"),
+            (KU_RED, "-", "Atomic, scaled"),
+            (KU_GREY, "--", "Deferred, scaled"),
+            (KU_GREY, ":", "Deferred, fixed"),
         ]
 
         for rows, (colour, line, label) in zip(groups, styles):
@@ -393,7 +413,17 @@ def analyse(p, config, out, plots=True):
                     tie,
                     color="black",
                     linestyle="--",
-                    linewidth=.8,
+                    linewidth=0.8,
+                )
+                axes[0].annotate(
+                    rf"$\lambda = {tie:.2f}$",
+                    xy=(tie, 0.28),
+                    xycoords=("data", "axes fraction"),
+                    xytext=(5, 0),
+                    textcoords="offset points",
+                    ha="left",
+                    va="bottom",
+                    fontsize=10,
                 )
 
         for ax, ylabel in zip(
@@ -406,7 +436,7 @@ def analyse(p, config, out, plots=True):
             )
             ax.grid(alpha=.18)
 
-        axes[0].legend(frameon=False, fontsize=8)
+        axes[0].legend(loc="lower left", frameon=False)
         return fig
 
     figure(
@@ -472,18 +502,31 @@ def auxiliary(p, config, out, figure, thresholds, gross_cost, deferred_cost):
              ((h, regime, s, c, v) for (h, regime, s), rows in buffers.items() for c, v in rows))
 
     def draw_buffers(plt):
-        fig, axes = plt.subplots(1, 2, figsize=(10, 3.9), layout="constrained", sharey=True)
+        fig, axes = plt.subplots(
+            1, 2, figsize=(10, 3.9), layout="constrained", sharey=True
+        )
+
         for ax, h in zip(axes, (25, 75)):
             for (selected_h, regime, s), rows in buffers.items():
                 if selected_h != h:
                     continue
-                ax.plot(*zip(*rows), color=REGIME_STYLE[regime]["color"],
-                        linestyle=":" if s == 25 else REGIME_STYLE[regime]["linestyle"],
-                        label=f"{regime.title()}, securities = {s}")
-            ax.set(title=f"Market-maker access H = {h}", xlabel="Participant cash buffer",
-                   ylabel="Realised volume")
-            ax.grid(alpha=.18)
-        axes[0].legend(frameon=False, fontsize=8)
+
+                ax.plot(
+                    *zip(*rows),
+                    color=REGIME_STYLE[regime]["color"],
+                    linestyle=":" if s == 25 else "-",
+                    zorder=3 if s == 25 else 2,
+                    label=f"{regime.title()}, securities = {s}",
+                )
+
+            ax.set(
+                title=f"Market-maker securities buffer: H = {h}",
+                xlabel="Participant cash buffer",
+            )
+            ax.grid(alpha=0.18)
+
+        axes[0].set_ylabel("Realised volume")
+        axes[0].legend(frameon=False)
         return fig
 
     figure("participant_buffer_thresholds", "Continuous participant cash and securities constraints", draw_buffers)
@@ -517,7 +560,7 @@ def auxiliary(p, config, out, figure, thresholds, gross_cost, deferred_cost):
     def draw_elasticity(plt):
         fig, axes = plt.subplots(1, 3, figsize=(11, 3.7), layout="constrained")
         for ax, index, ylabel in zip(axes, (2, 3, 4),
-                                    ("Preferred volume gap", "Full spread gap (bp)", "Atomic capacity threshold H")):
+                                    ("Preferred volume gap", "Full spread gap (bp)", r"Required initial buffer $H$")):
             ax.plot([r[0] for r in rows], [r[index] for r in rows], color=KU_RED)
             ax.axvline(minimum, color=KU_GREY, linestyle="--", linewidth=1)
             ax.set(xlabel="Reference elasticity magnitude", ylabel=ylabel)

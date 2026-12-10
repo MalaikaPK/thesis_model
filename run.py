@@ -109,6 +109,7 @@ def main():
             "ytick.labelsize": 11,
             "legend.fontsize": 11,
             "axes.titlesize": 13,
+            "lines.linewidth": 1.6,
         })
         excluded = {
             "baseline",
@@ -131,14 +132,14 @@ def main():
             "demand_sensitivity": r"Multiplier on $B$",
             "position_cost": r"Multiplier on $\gamma$",
             "demand_recalibrated": r"Multiplier on $B$",
-            "cost_incidence": "MM cost share",
-            "risk": "Risk benefit (bp)",
+            "cost_incidence": r"Market-maker cost share $\omega$",
+            "risk": r"Risk-cost saving $\kappa$ (bp)",
             "atomic_cost_scale": "Atomic cost multiplier",
             "securities_low_cost": "Annual securities fee (bp)",
         }
 
         metrics = [
-            ("volume", "Volume"),
+            ("volume", "Realised volume"),
             ("full_spread_bps", "Full spread (bp)"),
             ("participant_effective_cost_bps", "Effective cost (bp)"),
         ]
@@ -213,7 +214,6 @@ def main():
             # Keep the legend short and inside the plotting area.
             axes[0].legend(
                 loc="best",
-                fontsize=9,
                 frameon=False,
             )
 

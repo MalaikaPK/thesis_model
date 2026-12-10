@@ -70,22 +70,13 @@ def extra_figures(rows, out):
     import matplotlib.pyplot as plt
     import textwrap
 
-    plt.rcParams.update({
-        "font.size": 11,
-        "axes.labelsize": 11,
-        "xtick.labelsize": 10,
-        "ytick.labelsize": 10,
-        "legend.fontsize": 10,
-        "axes.titlesize": 11,
-    })
-
     metrics = [
         ("volume", "Actual volume"),
         ("full_spread_bps", "Full spread (bp)"),
         ("participant_effective_cost_bps", "Effective cost (bp)"),
     ]
 
-    # Category comparisons: horizontal bars, one panel per row.
+    # Category comparisons: horizontal bars, one panel per metric.
     for scenario in [
         "cost_cases",
         "participant_profile",
@@ -105,10 +96,12 @@ def extra_figures(rows, out):
         ]
 
         panel_height = max(3.3, 0.38 * len(labels))
+        share_scenario_axis = scenario == "cost_cases"
 
         fig, axes = plt.subplots(
             1, 3,
             figsize=(12, panel_height),
+            sharey=share_scenario_axis,
             layout="constrained",
         )
 
@@ -138,14 +131,20 @@ def extra_figures(rows, out):
                     label=regime.title(),
                 )
 
-            ax.set_yticks(
-                range(len(labels)),
-                display_labels,
-            )
-            ax.invert_yaxis()
             ax.set_xlabel(xlabel)
             ax.grid(axis="x", alpha=0.2)
             ax.set_axisbelow(True)
+
+        if share_scenario_axis:
+            axes[0].set_yticks(range(len(labels)), display_labels)
+            axes[0].invert_yaxis()
+
+            for ax in axes[1:]:
+                ax.tick_params(axis="y", left=False, labelleft=False)
+        else:
+            for ax in axes:
+                ax.set_yticks(range(len(labels)), display_labels)
+                ax.invert_yaxis()
 
         axes[0].legend(
             loc="lower center",
